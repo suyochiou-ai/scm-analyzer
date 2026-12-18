@@ -1,0 +1,1684 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>供應鏈管理報告分析器</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cactus+Classical+Serif&family=Chiron+Sung+HK:wght@400..900&display=swap" rel="stylesheet">
+<style>
+/* Layout: dark hero with a line-art value chain → company overview (cards + heatmap) → company deep dive → discussion → AI suggestions → analyzer. Palette: one dark world, charcoal-navy with antique bronze. */
+:root{
+  /* middle: light coffee */
+  --bg:#f1e8dc; --paper:#f7f1e8; --surface:#fbf7f1; --ink:#2b1f14; --muted:#75664f; --line:#e2d5c3;
+  --brass:#8a5a2c; --brass-soft:#efe0c9; --accent:#7a4c24; --on-accent:#fbf5ec;
+  --good:#3d7650; --good-bg:#dde9d8; --warn:#8f5f17; --warn-bg:#f2e0bf; --bad:#a0453d; --bad-bg:#f1d8d1;
+  --c1:#8a5527; --c2:#4b705f; --c3:#a5562a; --c4:#8c4e45; --c5:#665a46;
+  --mark:#efd59f;
+  /* hero & footer: dark bronze */
+  --navy:#0e0c0a; --navy-2:#1c1813; --on-navy:#ede3d1; --on-navy-muted:#a89c88;
+  --bronze-hi:#cfa06b; --bronze-mid:#9b6b3c; --bronze-lo:#5a3a1d;
+  --h1:#c99258; --h2:#93ae9f; --h3:#cf8456; --h4:#c4918a; --h5:#b0a58f; --hline:#3a332b;
+  --display:"Chiron Sung HK","Cactus Classical Serif","Noto Serif TC","Songti TC","PMingLiU",serif;
+  --body:"Chiron Sung HK","Noto Serif TC","Songti TC","PMingLiU",serif;
+  --accentface:"Cactus Classical Serif","Chiron Sung HK",serif;
+  color-scheme: light;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15.5px;line-height:1.8;letter-spacing:.01em;font-weight:500}
+b,strong,h3,h4{font-weight:700}
+.hint,.lead,.hero p{font-weight:500}
+button{font-weight:600!important}
+.wrap{max-width:1180px;margin:0 auto;padding:0 20px}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;line-height:1.3}
+.eyebrow{font-size:12.5px;letter-spacing:.12em;color:var(--brass);font-weight:700}
+.hint{color:var(--muted);font-size:12.5px;margin:4px 0 0}
+.badge{font-size:11.5px;border:1px solid var(--line);border-radius:4px;padding:1px 7px;color:var(--muted);white-space:nowrap}
+button{font:inherit;font-weight:500;border-radius:8px;padding:8px 16px;cursor:pointer;border:1px solid var(--accent);background:var(--accent);color:var(--on-accent)}
+button.ghost{background:transparent;color:var(--accent)}
+button.brass{background:transparent;border-color:var(--brass);color:var(--brass)}
+button:disabled{opacity:.5;cursor:not-allowed}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,.drop:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+input[type=text],textarea,select{width:100%;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink);font:inherit;padding:9px 11px}
+textarea{resize:vertical;line-height:1.6}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chip{display:inline-flex;align-items:center;gap:6px;border-radius:3px;padding:1px 9px;font-size:12px;font-weight:500;white-space:nowrap;letter-spacing:.04em;background:transparent;border:1px solid currentColor;font-variant-numeric:tabular-nums}
+.chip .dia{width:6px;height:6px;background:currentColor;transform:rotate(45deg);display:inline-block}
+.chip.g{color:var(--good)} .chip.w{color:var(--warn)} .chip.b{color:var(--bad)}
+.hidden{display:none!important}
+
+/* Hero */
+.hero{color:var(--on-navy);position:relative;overflow:hidden;
+  background:
+    radial-gradient(900px 420px at 85% 10%, rgba(155,107,60,.18), transparent 60%),
+    radial-gradient(600px 300px at 5% 100%, rgba(155,107,60,.10), transparent 60%),
+    var(--navy);
+  border-bottom:0}
+.hero::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:linear-gradient(90deg,transparent,var(--bronze-mid) 20%,var(--bronze-hi) 50%,var(--bronze-mid) 80%,transparent)}
+.hero .eyebrow{color:var(--bronze-hi)}
+.hero .wrap{position:relative;z-index:1}
+section.block > .wrap{position:relative}
+.vig{position:absolute;right:20px;top:-6px;width:170px;height:118px;opacity:.85;pointer-events:none}
+.vig svg{width:100%;height:100%}
+section.block .vig{animation:none}
+.vig.in{animation:fadeUp 1.4s cubic-bezier(.2,.7,.2,1) both}
+@media (max-width:760px){.vig{width:110px;height:76px;top:0;opacity:.6}}
+.scene{position:absolute;inset:0 0 0 30%;pointer-events:none;z-index:0}
+.scene svg{width:100%;height:100%;display:block;opacity:.13}
+.hero.play .scene{animation:fadeIn 2.4s ease both}
+@media (max-width:900px){.scene{inset:0 0 auto 38%;height:380px}.scene svg{opacity:.24}.hero p{max-width:34em}}
+
+.hero .wrap{padding-top:34px;padding-bottom:26px;display:grid;grid-template-columns:minmax(280px,420px) 1fr;gap:28px;align-items:center}
+@media (max-width:900px){.hero .wrap{grid-template-columns:1fr}}
+.hero h1{font-size:38px;margin:6px 0 10px;color:var(--on-navy);font-weight:400;font-family:var(--accentface);letter-spacing:.04em;-webkit-text-stroke:.7px currentColor}
+.hero p{color:var(--on-navy-muted);margin:0 0 16px;font-family:var(--display);font-size:16px;line-height:1.85;letter-spacing:.02em;text-shadow:0 1px 8px rgba(0,0,0,.6)}
+.stats{display:flex;gap:22px;flex-wrap:wrap}
+.stat b{display:block;font-family:var(--display);font-size:30px;color:var(--bronze-hi);line-height:1.1;font-variant-numeric:tabular-nums}
+.stat span{font-size:12.5px;color:var(--on-navy-muted)}
+
+.byline{font-size:13px;color:var(--on-navy-muted);margin-top:14px}
+
+/* Sections */
+section.block{padding:34px 0 8px}
+section.block > .wrap > h2{font-size:27px;margin:2px 0 4px;font-family:var(--accentface);font-weight:400;letter-spacing:.03em;-webkit-text-stroke:.5px currentColor}
+.lead{color:var(--muted);margin:0 0 16px;max-width:70ch;font-family:var(--display);font-size:15.5px;letter-spacing:.02em}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px}
+
+/* Company cards */
+.cards{display:grid;grid-template-columns:repeat(5,minmax(170px,1fr));gap:12px;overflow-x:auto;padding-bottom:6px}
+.card{all:unset;box-sizing:border-box;cursor:pointer;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:6px;min-width:170px;position:relative;overflow:hidden;transition:transform .15s, box-shadow .15s}
+.card::before{content:"";position:absolute;inset:0 0 auto 0;height:2px;background:var(--hue)}
+.card:hover{transform:translateY(-2px);border-color:color-mix(in srgb, var(--hue) 60%, var(--line))}
+.card:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+.card[aria-pressed="true"]{border-color:color-mix(in srgb, var(--hue) 55%, var(--surface));box-shadow:0 0 0 1.5px color-mix(in srgb, var(--hue) 55%, var(--surface)) inset}
+.card .ic{width:48px;height:48px;display:grid;place-items:center;color:var(--hue)}
+.card .nm{font-family:var(--display);font-size:19px;font-weight:700;display:flex;justify-content:space-between;align-items:baseline;gap:6px}
+.card .nm small{font-family:var(--body);font-size:12px;color:var(--muted);font-weight:400;font-variant-numeric:tabular-nums}
+.card .ind{font-size:12.5px;color:var(--muted)}
+.card .sc{font-family:var(--display);font-size:30px;font-weight:900;color:var(--hue);line-height:1;font-variant-numeric:tabular-nums}
+.card .sc small{font-size:12px;color:var(--muted);font-weight:400}
+.card .tag{font-size:12.5px;color:var(--ink)}
+
+/* Heatmap */
+.heat{margin-top:16px}
+.heat table{border-collapse:separate;border-spacing:4px;width:100%;font-size:13.5px}
+.heat th{font-weight:500;color:var(--muted);font-size:12.5px;text-align:left;padding:4px 6px}
+.heat th .lg{display:none}.heat th .sm{display:inline;white-space:nowrap}
+@media (max-width:700px){.heat th .lg{display:none}.heat th .sm{display:inline;white-space:nowrap}.heat td.c{min-width:44px}}
+.heat td.c{border-radius:6px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums;padding:0;color:var(--ink);transition:opacity .25s, box-shadow .25s, transform .25s}
+.heat td.c .hc{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:4px;width:100%;padding:10px 4px;cursor:pointer;font-family:var(--display);font-size:16px;font-weight:700;position:relative}
+.heat td.c .hc:focus-visible{outline:2px solid var(--brass);outline-offset:-2px;border-radius:6px}
+.heat td.c .hcv{display:block;padding:10px 4px;font-family:var(--display);font-size:15px;color:var(--muted)}
+.heat .dm{font-style:normal;font-size:9px;color:var(--brass);opacity:.8}
+.heat td.c.dim{opacity:.45}
+.heat td.c.hl{box-shadow:inset 0 0 0 1.5px var(--brass)}
+.heat td.c.tot{box-shadow:inset 2px 0 0 var(--bronze-mid)}
+.heat th .hs{all:unset;cursor:pointer;display:inline-flex;gap:4px;align-items:center;font-size:12.5px;color:var(--muted);padding:2px 4px;border-radius:4px}
+.heat th .hs:hover,.heat th .hs.on{color:var(--brass)}
+.heat th .hs .ar{font-size:9px;opacity:.7}
+.heat th .hs:focus-visible{outline:2px solid var(--brass)}
+.subhead{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;margin:22px 0 10px}
+.subhead h3{margin:0;font-size:18px;font-family:var(--accentface);font-weight:400;-webkit-text-stroke:.3px currentColor}
+.subhead .hint{margin:0}
+.fgrid{display:grid;gap:12px}
+.fgrid.five{grid-template-columns:repeat(5,minmax(0,1fr))}
+.fgrid.six{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media (max-width:960px){.fgrid.five{grid-template-columns:repeat(3,minmax(0,1fr))}.fgrid.six{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:560px){.fgrid.five,.fgrid.six{grid-template-columns:1fr 1fr}}
+.flip{perspective:900px;cursor:pointer;min-height:210px;outline:none}
+.flip:focus-visible .fin{box-shadow:0 0 0 2px var(--brass);border-radius:8px}
+.fin{position:relative;width:100%;height:100%;min-height:inherit;transition:transform .8s cubic-bezier(.3,.7,.2,1);transform-style:preserve-3d}
+.flip.on .fin{transform:rotateY(180deg)}
+.ff,.fb{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px 16px 34px;display:flex;flex-direction:column;gap:4px;overflow:hidden}
+.ff::after,.fb::after{content:"";position:absolute;inset:5px;border:1px solid var(--line);border-radius:5px;pointer-events:none;opacity:.7}
+.ff{align-items:flex-start}
+.fb{transform:rotateY(180deg);background:var(--paper)}
+.flip:hover .ff{border-color:var(--brass)}
+.flip:hover .fic{transform:translateY(-3px)}
+.fic{transition:transform .4s;margin-bottom:4px}
+.ff h4,.fb h4{margin:0;font-family:var(--display);font-size:16px}
+.ff h4.en,.fb h4.en{letter-spacing:.04em}
+.ff .dnum{font-size:15px}
+.fsrc{margin:0;font-size:12.5px;color:var(--muted)}
+.fb p{margin:4px 0 0;font-size:13.5px;line-height:1.7}
+.fmeta{margin-top:auto;display:flex;flex-direction:column;gap:2px;font-size:12.5px;color:var(--muted);border-top:1px dashed var(--line);padding-top:6px}
+.fmeta b{color:var(--ink)}
+.fwho{margin-top:auto!important;font-size:12.5px!important;color:var(--muted);border-top:1px dashed var(--line);padding-top:6px}
+.fwho b{display:block;color:var(--brass);font-size:12px;letter-spacing:.1em}
+.fhint{position:absolute;right:12px;bottom:8px;font-size:11px;color:var(--brass);letter-spacing:.06em;opacity:.85}
+.stats2{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media (max-width:560px){.stats2{grid-template-columns:1fr}}
+.sflip{min-height:185px}
+.sflip .fb .fhint{display:none}
+.sflip .fb{padding-bottom:14px}
+.fgrid.five .flip{min-height:262px}
+.fgrid.six .flip{min-height:200px}
+.sflip .ff{gap:2px}
+.snum{display:flex;align-items:baseline;gap:3px}
+.snum b{font-family:var(--display);font-size:30px;font-weight:900;line-height:1.1;color:var(--hue,var(--ink));font-variant-numeric:tabular-nums}
+.snum small{font-size:12px;color:var(--muted)}
+.stt{margin:0;font-weight:700;font-size:13.5px}
+.sgo{margin-top:auto;align-self:flex-start;padding:3px 10px;font-size:12.5px}
+@media (prefers-reduced-motion:reduce){.fin{transition:none}}
+.heathead{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{background:transparent;color:var(--muted);border:0;border-radius:0;padding:6px 12px;font-size:13px}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button.on{background:var(--brass);color:var(--on-accent)}
+.heatwrap{display:grid;grid-template-columns:1fr 260px;gap:14px;align-items:start}
+@media (max-width:960px){.heatwrap{grid-template-columns:1fr}}
+.heatinfo{background:var(--paper);border:1px solid var(--line);border-radius:6px;padding:14px 16px;position:relative;min-height:220px}
+.heatinfo::before{content:"";position:absolute;left:-1px;top:12px;bottom:12px;width:2px;background:var(--brass)}
+.heatinfo .hi-k{font-size:12px;letter-spacing:.12em;color:var(--brass);font-weight:700}
+.heatinfo .hi-s{margin:6px 0 4px}
+.heatinfo .hi-d{margin:0;font-size:13px;color:var(--muted)}
+.heatinfo .hi-d .up{color:var(--good)} .heatinfo .hi-d .dn{color:var(--bad)}
+.heatinfo .hi-t{margin:8px 0 0;font-size:14px}
+.heatinfo .hi-l{margin:8px 0 0;padding-left:18px;font-size:14px}
+.heatinfo .hi-go{margin-top:10px;padding:4px 10px;font-size:13px}
+.heatlegend{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12px;color:var(--muted);flex-wrap:wrap}
+.heatlegend i{width:120px;height:8px;border-radius:4px;background:linear-gradient(90deg,color-mix(in srgb,var(--bronze-mid) 10%,var(--surface)),color-mix(in srgb,var(--bronze-mid) 72%,var(--surface)))}
+.heatlegend em{font-style:normal;margin-left:auto}
+.dimrow.flash{animation:flash 1.8s ease}
+@keyframes flash{0%,100%{box-shadow:none}25%,60%{box-shadow:0 0 0 2px var(--brass)}}
+.heat td.n{white-space:nowrap;font-weight:500;padding-right:10px}
+.tablewrap{overflow-x:auto}
+
+/* Deep dive */
+.dive{display:grid;grid-template-columns:1.15fr .85fr;gap:18px;align-items:start}
+@media (max-width:960px){.dive{grid-template-columns:1fr}}
+.divehead{display:flex;gap:14px;align-items:center;margin-bottom:6px}
+.divehead .ic{width:64px;height:64px;display:grid;place-items:center;color:var(--hue);flex:none}
+.divehead h3{font-size:26px;margin:0}
+.big{font-family:var(--display);font-size:46px;font-weight:900;color:var(--hue,var(--accent));line-height:1;font-variant-numeric:tabular-nums}
+.myview{margin:16px 0;padding:14px 18px;border-radius:12px;background:var(--brass-soft);border-left:4px solid var(--brass);position:relative}
+.myview::before{content:none;position:absolute;left:14px;top:-4px;font-family:var(--display);font-size:58px;color:var(--brass);line-height:1}
+.myview .who{font-size:12.5px;color:var(--brass);font-weight:700;letter-spacing:.06em}
+.myview p{margin:4px 0 0;font-size:15.5px}
+.dimrows{display:flex;flex-direction:column;gap:10px;margin-top:6px;scroll-margin-top:16px}
+.dimrow{border:1px solid var(--line);border-radius:4px;padding:14px 16px 12px;background:var(--surface);position:relative}
+.dimrow::before{content:"";position:absolute;left:-1px;top:12px;bottom:12px;width:2px;background:linear-gradient(180deg,transparent,var(--brass) 20%,var(--brass) 80%,transparent)}
+.sc2{display:inline-flex;align-items:baseline;gap:4px;white-space:nowrap}
+.sc2 b{font-family:var(--display);font-size:24px;font-weight:900;color:var(--ink);line-height:1;font-variant-numeric:tabular-nums}
+.sc2 small{font-size:11px;color:var(--muted)}
+.sc2 em{font-style:normal;font-size:11px;letter-spacing:.2em;margin-left:6px;padding-left:8px;border-left:1px solid var(--line)}
+.sc2 em.g{color:var(--good)} .sc2 em.w{color:var(--warn)} .sc2 em.b{color:var(--bad)}
+.gauge{position:relative;height:14px;margin-top:10px;background:repeating-linear-gradient(90deg,var(--line) 0 1px,transparent 1px 10%) 0 9px/100% 5px no-repeat}
+.gauge::before{content:"";position:absolute;left:0;right:0;top:6px;height:1px;background:var(--line)}
+.gauge .fill{position:absolute;left:0;top:5px;height:3px;width:var(--w);background:linear-gradient(90deg,var(--bronze-lo),var(--brass) 70%,var(--bronze-hi));border-radius:2px}
+.gauge .mk{position:absolute;top:2px;width:9px;height:9px;margin-left:-4.5px;transform:rotate(45deg);background:var(--brass);box-shadow:0 0 0 2px var(--surface)}
+.dive.swap .gauge .fill{animation:grow 1.4s cubic-bezier(.2,.7,.2,1) both .3s}
+.dive.swap .gauge .mk{animation:fadeIn .6s both 1.3s}
+.dimrow.in .gauge .fill{animation:grow 1.4s cubic-bezier(.2,.7,.2,1) both calc(var(--d,0s) + .25s)}
+.dimrow.in .gauge .mk{animation:fadeIn .6s both calc(var(--d,0s) + 1.2s)}
+@keyframes grow{from{width:0}to{width:var(--w)}}
+.quiz{margin-top:10px;border-top:1px dashed var(--line);padding-top:8px}
+.quiz > button.qt{all:unset;cursor:pointer;font-size:13px;color:var(--brass);font-weight:500;display:inline-flex;align-items:center;gap:6px}
+.quiz > button.qt:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+.quiz > button.qt::before{content:"";width:7px;height:7px;border:1.5px solid currentColor;transform:rotate(45deg);display:inline-block}
+.quiz .qbody{margin-top:8px}
+.quiz .qq2{font-weight:500;margin:0 0 8px}
+.quiz .opts{display:flex;flex-wrap:wrap;gap:8px}
+.quiz .opts button{background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:6px 12px;font-size:13.5px;font-weight:400}
+.quiz .opts button:hover{border-color:var(--brass)}
+.quiz .opts button.right{border-color:var(--good);color:var(--good);background:var(--good-bg)}
+.quiz .opts button.wrong{border-color:var(--bad);color:var(--bad);background:var(--bad-bg)}
+.quiz .ex{margin:8px 0 0;font-size:13.5px;color:var(--muted);animation:fadeUp .8s both}
+.quiz .ex b{color:var(--ink)}
+.dimrow .top{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
+.dimrow h4{margin:0;font-size:15px;font-family:var(--display);display:flex;align-items:center;gap:8px}
+.dimrow h4 svg{color:var(--accent);flex:none}
+.dnum{display:inline-block;font-family:var(--display);font-weight:900;color:var(--brass);font-size:15px;min-width:22px}
+.dimrow .src{font-size:12px;color:var(--muted)}
+.dimrow p{margin:6px 0 0;font-size:14px}
+.bar{height:7px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;border-radius:4px}
+.bar i.g{background:var(--good)} .bar i.w{background:var(--warn)} .bar i.b{background:var(--bad)}
+.side{display:flex;flex-direction:column;gap:16px;position:sticky;top:12px}
+@media (max-width:960px){.side{position:static}}
+.radarbox{display:flex;flex-direction:column;align-items:center}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);justify-content:center}
+.sw{display:inline-block;width:18px;height:0;vertical-align:middle;margin-right:5px}
+.sw.cur{border-top:3px solid var(--hue,var(--brass))} .sw.avg{border-top:2px dashed var(--muted)} .sw.you{border-top:3px dotted var(--brass)} .sw.crowd{border-top:2px solid var(--accent)}
+.cgrid{display:grid;grid-template-columns:180px 1fr;gap:8px}
+@media (max-width:560px){.cgrid{grid-template-columns:1fr}}
+.cbox{border-top:4px solid var(--hue,var(--brass))}
+.advout{display:flex;flex-direction:column;gap:12px}
+.advout .card2.offtopic{border-color:var(--bad);background:var(--bad-bg)}
+.advout .card2.offtopic h4{color:var(--bad)}
+.advph{display:flex;flex-direction:column;gap:16px}
+.advgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media (max-width:560px){.advgrid{grid-template-columns:1fr}}
+.advitem{display:grid;grid-template-columns:34px 1fr;gap:8px;background:var(--paper);border:1px solid var(--line);border-radius:4px;padding:12px 14px;position:relative}
+.advitem::before{content:"";position:absolute;left:-1px;top:10px;bottom:10px;width:2px;background:var(--brass)}
+.advitem .dnum{font-size:20px;line-height:1.2}
+.advitem h4{margin:0;font-family:var(--display);font-size:15.5px}
+.advitem p{margin:2px 0 0;font-size:13.5px;color:var(--muted)}
+.advtry h4{margin:0 0 8px;font-size:14px;font-family:var(--display)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.askchip{background:transparent;color:var(--brass);border:1px solid color-mix(in srgb, var(--brass) 55%, transparent);border-radius:999px;padding:5px 12px;font-size:13px;font-weight:400}
+.askchip:hover{background:var(--brass-soft)}
+.advsteps{list-style:none;margin:0;padding:12px 0 0;border-top:1px dashed var(--line);display:flex;flex-wrap:wrap;gap:6px 22px;counter-reset:st;font-size:13px;color:var(--muted)}
+.advsteps li{counter-increment:st;display:flex;gap:6px;align-items:baseline}
+.advsteps li::before{content:counter(st);font-family:var(--display);font-weight:900;color:var(--brass)}
+.advsteps b{color:var(--ink);font-weight:500}
+.advout .card2{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.advout h4{margin:0 0 4px;font-family:var(--display);font-size:16px}
+.advout ul{margin:4px 0 0;padding-left:20px}
+.sliders{display:flex;flex-direction:column;gap:8px}
+.sl{display:grid;grid-template-columns:1fr 40px;gap:2px 10px;align-items:center;font-size:13.5px}
+.sl label{grid-column:1/-1;display:flex;justify-content:space-between;color:var(--muted);font-size:12.5px}
+.sl input[type=range]{width:100%;accent-color:var(--brass)}
+.sl output{font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
+.debate{display:flex;flex-direction:column;gap:10px;margin-top:6px}
+.q{display:grid;grid-template-columns:34px 1fr;gap:10px;align-items:start;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.q .qn{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:transparent;border:1px solid var(--brass);color:var(--brass);font-family:var(--display);font-weight:700}
+.q p{margin:0;font-weight:500}
+.q button{margin-top:6px;padding:3px 10px;font-size:12.5px}
+.twocol{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:560px){.twocol{grid-template-columns:1fr}}
+.twocol ul{margin:6px 0 0;padding-left:20px;font-size:14px}
+.twocol h4{margin:0;font-size:14px}
+
+/* Board */
+.board{display:grid;grid-template-columns:minmax(280px,380px) 1fr;gap:18px;align-items:start}
+@media (max-width:860px){.board{grid-template-columns:1fr}}
+.msgs{display:flex;flex-direction:column;gap:10px}
+.msg{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.msg .meta{font-size:12px;color:var(--muted);display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.msg .meta b{color:var(--ink)}
+.msg p{margin:4px 0 0;white-space:pre-wrap;word-break:break-word}
+.empty{border:2px dashed var(--line);border-radius:12px;padding:20px;text-align:center;color:var(--muted)}
+.bempty{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:16px}
+.bhead{display:grid;grid-template-columns:130px 1fr;gap:16px;align-items:center}
+@media (max-width:560px){.bhead{grid-template-columns:1fr}.bvig{width:110px}}
+.bvig svg{width:100%;height:auto;display:block}
+.bhead h4{margin:0;font-family:var(--display);font-size:18px}
+.bhead p{margin:4px 0 0;color:var(--muted);font-size:14px}
+.starters{display:grid;gap:10px}
+.starter{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:34px 1fr;gap:8px;align-items:start;background:var(--paper);border:1px solid var(--line);border-radius:4px;padding:12px 14px;position:relative;transition:border-color .2s, transform .2s}
+.starter::before{content:"";position:absolute;left:-1px;top:10px;bottom:10px;width:2px;background:var(--brass)}
+.starter:hover{border-color:var(--brass);transform:translateX(3px)}
+.starter:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+.starter .dnum{font-size:20px;line-height:1.2}
+.starter b{display:block;font-family:var(--display);font-size:15px;color:var(--ink)}
+.starter small{display:block;color:var(--muted);font-size:13px;margin-top:2px}
+.bnote{margin:0;padding-top:12px;border-top:1px dashed var(--line);font-size:13px;color:var(--muted)}
+.bigq{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px}
+@media (max-width:860px){.bigq{grid-template-columns:1fr}}
+.bigq .qq{background:var(--surface);color:var(--ink);border-radius:14px;padding:16px;border:1px solid var(--line);border-top:2px solid var(--bronze-mid)}
+.bigq .qq span{color:var(--brass);font-family:var(--display);font-size:22px;font-weight:900}
+.bigq .qq p{margin:4px 0 10px;font-weight:500}
+.bigq .qq button{background:transparent;border-color:var(--brass);color:var(--brass);padding:4px 12px;font-size:13px}
+
+/* Analyzer */
+.tool{display:grid;grid-template-columns:minmax(280px,380px) 1fr;gap:18px;align-items:start}
+@media (max-width:860px){.tool{grid-template-columns:1fr}}
+.drop{border:2px dashed var(--line);border-radius:10px;padding:14px;text-align:center;color:var(--muted);font-size:13.5px;cursor:pointer;background:var(--paper)}
+.drop.over{border-color:var(--brass);background:var(--brass-soft)}
+.drop strong{color:var(--accent)}
+.progress{height:6px;background:var(--line);border-radius:3px;overflow:hidden;display:none;margin-top:8px}
+.progress i{display:block;height:100%;width:0;background:var(--brass);transition:width .2s}
+.status{font-size:13px;color:var(--muted);min-height:1.4em;margin:0}
+.ind{list-style:none;padding:0;margin:8px 0 0;display:flex;flex-direction:column;gap:6px}
+.ind li{display:grid;grid-template-columns:22px 1fr;gap:6px;font-size:13.5px}
+.ind .mk{font-weight:700;text-align:center} .ind .ok{color:var(--good)} .ind .no{color:var(--bad)}
+.ev{margin:3px 0 0;padding:5px 9px;border-radius:6px;background:var(--paper);font-size:12.5px;color:var(--muted)}
+mark{background:var(--mark);color:inherit;padding:0 1px;border-radius:2px}
+.airesult{border:1px solid var(--brass);background:var(--brass-soft);border-radius:12px;padding:14px;margin-top:12px}
+table.cmp{border-collapse:collapse;width:100%;font-size:13.5px}
+table.cmp th,table.cmp td{border-bottom:1px solid var(--line);padding:8px;text-align:left}
+table.cmp th{font-weight:500;color:var(--muted);font-size:12.5px;white-space:nowrap}
+footer{margin-top:40px;background:var(--navy);color:var(--on-navy-muted);font-size:13px;border-top:1px solid var(--bronze-lo)}
+footer .wrap{padding-top:22px;padding-bottom:26px;display:grid;grid-template-columns:1fr 1fr;gap:20px}
+@media (max-width:760px){footer .wrap{grid-template-columns:1fr}}
+footer h4{color:var(--on-navy);margin:0 0 6px;font-family:var(--display)}
+footer a{color:var(--brass)}
+@keyframes fadeUp{from{opacity:0;transform:translate3d(0,12px,0)}to{opacity:1;transform:none}}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+.play .fade, .play.fade{animation:fadeUp 1.3s cubic-bezier(.2,.7,.2,1) both;animation-delay:var(--d,0s)}
+.cards.play .card{animation:fadeUp 1.1s cubic-bezier(.2,.7,.2,1) both;animation-delay:.3s}
+.cards.play .card:nth-child(2){animation-delay:.45s}.cards.play .card:nth-child(3){animation-delay:.6s}.cards.play .card:nth-child(4){animation-delay:.75s}.cards.play .card:nth-child(5){animation-delay:.9s}
+.dive.swap > *{animation:fadeIn .9s ease both}
+.dive.swap > *:nth-child(2){animation-delay:.18s}
+.dive.out{opacity:0;transform:translateY(6px);transition:opacity .35s, transform .35s}
+.advout > *{animation:fadeUp 1s both}
+.advout > *:nth-child(2){animation-delay:.15s}.advout > *:nth-child(3){animation-delay:.3s}.advout > *:nth-child(4){animation-delay:.45s}.advout > *:nth-child(5){animation-delay:.6s}
+.msg{animation:fadeIn .9s both}
+#chainFig svg{width:100%;height:auto;display:block;overflow:visible}
+#chainFig .hnode{cursor:pointer;outline:none}
+#chainFig .hbg{fill:var(--bronze-hi);fill-opacity:0;stroke:var(--bronze-hi);stroke-opacity:.12;stroke-dasharray:3 4;transition:fill-opacity .3s,stroke-opacity .3s}
+#chainFig .ctabg{fill:transparent;stroke:var(--bronze-hi);stroke-opacity:.7;transition:fill .3s}
+#chainFig .ctatx{fill:var(--bronze-hi);transition:fill .3s}
+#chainFig .ico{transform-box:fill-box;transform-origin:center;animation:bob 3.2s ease-in-out infinite;transition:transform .3s}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+#chainFig .hnode:hover .hbg,#chainFig .hnode:focus-visible .hbg{fill-opacity:.07;stroke-opacity:.6;stroke-dasharray:none}
+#chainFig .hnode:hover .ctabg,#chainFig .hnode:focus-visible .ctabg{fill:var(--bronze-hi)}
+#chainFig .hnode:hover .ctatx,#chainFig .hnode:focus-visible .ctatx{fill:#1a1208}
+#chainFig .hnode:hover .ico{animation:none;transform:translateY(-5px) scale(1.06)}
+.chainhint{display:flex;align-items:center;justify-content:center;gap:8px;margin:4px 0 0;font-size:13px;color:var(--bronze-hi);letter-spacing:.06em}
+.chainhint svg{animation:tap 1.8s ease-in-out infinite}
+@keyframes tap{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+.play #chainFig .node{animation:fadeUp 1.2s cubic-bezier(.2,.7,.2,1) both}
+#chainFig .flow{stroke-dasharray:7 8;animation:dash 1.6s linear infinite}
+@keyframes dash{to{stroke-dashoffset:-30}}
+@keyframes slideL{from{opacity:0;transform:translate3d(-24px,0,0)}to{opacity:1;transform:none}}
+@keyframes slideR{from{opacity:0;transform:translate3d(24px,0,0)}to{opacity:1;transform:none}}
+.rv.pre,.rvl.pre,.rvr.pre{opacity:0}
+.rv.in{animation:fadeUp 1.3s cubic-bezier(.2,.7,.2,1) both;animation-delay:var(--d,0s)}
+.rvl.in{animation:slideL 1.1s cubic-bezier(.2,.7,.2,1) both;animation-delay:var(--d,0s)}
+.rvr.in{animation:slideR 1.1s cubic-bezier(.2,.7,.2,1) both;animation-delay:var(--d,0s)}
+.dive.swap .dnum,.dive.swap .qn{animation:slideL 1s cubic-bezier(.2,.7,.2,1) both}
+.dive.swap .dimrow:nth-child(2) .dnum{animation-delay:.15s}.dive.swap .dimrow:nth-child(3) .dnum{animation-delay:.3s}.dive.swap .dimrow:nth-child(4) .dnum{animation-delay:.45s}.dive.swap .dimrow:nth-child(5) .dnum{animation-delay:.6s}
+.hero h1 .ln{display:block}
+.hero.play h1 .ln{animation:slideL 1.3s cubic-bezier(.2,.7,.2,1) both}
+.hero.play h1 .ln + .ln{animation-delay:.3s}
+.play .stat{animation:slideL 1.1s cubic-bezier(.2,.7,.2,1) both}
+.play .stat:nth-child(1){animation-delay:.6s}.play .stat:nth-child(2){animation-delay:.8s}.play .stat:nth-child(3){animation-delay:1s}.play .stat:nth-child(4){animation-delay:1.2s}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="scene" id="scene"></div>
+  <div class="wrap">
+    <div class="fade">
+      <div class="eyebrow">永續供應鏈管理・期末分析</div>
+      <h1><span class="ln">台灣上市櫃公司</span><span class="ln">供應鏈管理評比</span></h1>
+      <p>本平台依 UN Global Compact《供應鏈可持續性實用指南》、SA8000 與 ISO 26000，將企業永續報告書中的供應鏈管理內容分成五個面向、28 項指標評分。目前收錄台積電、宏碁、統一超商、儒鴻與中鋼五家公司，也可以上傳其他公司的報告自行分析。</p>
+      <div class="stats">
+        <div class="stat"><b>5</b><span>家上市櫃公司</span></div>
+        <div class="stat"><b>5</b><span>個評估面向</span></div>
+        <div class="stat"><b>28</b><span>項檢核指標</span></div>
+        <div class="stat"><b id="statAvg">75</b><span>五家平均分數</span></div>
+      </div>
+    </div>
+    <figure class="fade" style="margin:0;--d:.15s">
+      <div id="chainFig"></div>
+      <figcaption class="chainhint"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11V5a2 2 0 0 1 4 0v5"/><path d="M13 10V8a2 2 0 0 1 4 0v3"/><path d="M17 11a2 2 0 0 1 4 0v3a7 7 0 0 1-7 7h-1a7 7 0 0 1-6-3.4L4.4 14a2 2 0 0 1 3.2-2.4L9 13"/></svg>點選任一家公司，直接查看五面向評分</figcaption>
+    </figure>
+  </div>
+</header>
+
+<section class="block" aria-labelledby="ov-h">
+  <div class="wrap">
+    <div class="vig" data-vig="scale"></div>
+    <div class="eyebrow">總覽</div>
+    <h2 id="ov-h">五家公司評分</h2>
+    <p class="lead">點選公司卡片可查看雷達圖、各面向說明、AI 觀察與討論問題。分數 0–100，75 以上為完整，40–74 為部分，40 以下為不足。</p>
+    <div class="cards" id="cards"></div>
+    <div class="panel heat">
+      <div class="heathead">
+        <div><h3 style="margin:0;font-size:18px">五面向熱度圖</h3><p class="hint" style="margin:2px 0 0">滑過任一格看說明，點一下直接跳到那家公司的該面向；點欄位標題可以排序。</p></div>
+        <div class="seg" role="group" aria-label="顯示方式"><button type="button" class="on" data-hmode="score">分數</button><button type="button" data-hmode="diff">與平均差距</button><button type="button" data-hmode="rank">名次</button></div>
+      </div>
+      <div class="heatwrap">
+        <div class="tablewrap"><table id="heat"></table></div>
+        <aside class="heatinfo" id="heatInfo" aria-live="polite"></aside>
+      </div>
+      <div class="heatlegend"><span>不足</span><i></i><span>完整</span><em>◆ 高於五家平均　◇ 低於五家平均</em></div>
+    </div>
+    <div class="subhead"><h3>五個評估面向是什麼？</h3><p class="hint">點卡片翻面，看定義與五家中的最高、最低分</p></div>
+    <div class="fgrid five" id="dimcards"></div>
+  </div>
+</section>
+
+<section class="block" aria-labelledby="sd-h" id="std-sec">
+  <div class="wrap">
+    <div class="vig" data-vig="book"></div>
+    <div class="eyebrow">評分依據</div>
+    <h2 id="sd-h">背後的國際標準</h2>
+    <p class="lead">五家公司的供應鏈管理多半建立在這些國際規範之上。點卡片翻面，看看它是什麼、哪幾家公司有用到。</p>
+    <div class="fgrid six" id="stdcards"></div>
+  </div>
+</section>
+
+<section class="block" aria-labelledby="dv-h" id="dive-sec">
+  <div class="wrap">
+    <div class="eyebrow">個別公司分析</div>
+    <h2 id="dv-h" class="hidden">公司分析</h2>
+    <div class="dive" id="dive"></div>
+  </div>
+</section>
+
+<section class="block" aria-labelledby="bd-h" id="board-sec">
+  <div class="wrap">
+    <div class="vig" data-vig="dialog"></div>
+    <div class="eyebrow">討論區</div>
+    <h2 id="bd-h">討論議題</h2>
+    <p class="lead">以下三個問題在分析過程中沒有明確答案，歡迎留言分享你的看法。</p>
+    <div class="bigq" id="bigq"></div>
+    <div class="board">
+      <form class="panel" id="msgForm" style="display:flex;flex-direction:column;gap:10px">
+        <h3 style="margin:0;font-size:17px">留言</h3>
+        <div><label for="nick" class="hint" style="display:block;margin:0 0 4px">怎麼稱呼你</label><input type="text" id="nick" maxlength="20" placeholder="例如：碩二學長"></div>
+        <div><label for="topic" class="hint" style="display:block;margin:0 0 4px">想聊的主題</label><select id="topic"></select></div>
+        <div><label for="msg" class="hint" style="display:block;margin:0 0 4px">你的想法</label><textarea id="msg" rows="5" maxlength="600" placeholder="同意、不同意、補充資料都歡迎"></textarea></div>
+        <div class="row"><button type="submit" id="send">送出留言</button><button type="button" class="ghost" id="copyMsg">複製留言</button></div>
+        <p class="status" id="boardStatus" role="status"></p>
+      </form>
+      <div>
+        <div class="row" style="justify-content:space-between;margin-bottom:8px"><h3 style="margin:0;font-size:17px">大家的留言</h3><span class="hint" id="msgCount" style="margin:0"></span></div>
+        <div class="msgs" id="msgs"><div class="empty">留言載入中…</div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="block" aria-labelledby="adv-h" id="adv-sec">
+  <div class="wrap">
+    <div class="vig" data-vig="book"></div>
+    <div class="eyebrow">提供資料</div>
+    <h2 id="adv-h">丟一份文獻或公司資料，請 AI 給建議</h2>
+    <p class="lead">可以是期刊論文、產業報告、新聞，或你覺得值得比較的其他公司。AI 會對照本平台的五個面向與五家公司的分析，說明這份資料能補充什麼、評分方式可以怎麼調整。</p>
+    <div class="tool">
+      <div class="panel" style="display:flex;flex-direction:column;gap:12px">
+        <div><label for="advTitle" class="hint" style="display:block;margin:0 0 4px">資料名稱或公司名稱</label><input type="text" id="advTitle" placeholder="例如：Seuring &amp; Müller (2008) 永續供應鏈文獻回顧"></div>
+        <div>
+          <div class="drop" id="advDrop" tabindex="0" role="button"><strong>選擇或拖曳檔案</strong>到這裡<br>支援 PDF 與 TXT</div>
+          <input type="file" id="advFile" accept=".pdf,.txt,application/pdf,text/plain" class="hidden">
+          <div class="progress" id="advProg"><i></i></div>
+        </div>
+        <div><label for="advText" class="hint" style="display:block;margin:0 0 4px">或貼上內容、摘要或網址說明</label><textarea id="advText" rows="6" placeholder="貼上文獻摘要、報告段落或公司簡介"></textarea></div>
+        <div><label for="advAsk" class="hint" style="display:block;margin:0 0 4px">想問 AI 的問題（可不填）</label><input type="text" id="advAsk" placeholder="例如：這篇文獻的觀點能不能用來修正評分權重？"></div>
+        <div class="row"><button id="advRun" type="button">請 AI 給建議</button><button id="advClear" type="button" class="ghost">清除</button></div>
+        <p class="status" id="advStatus" role="status"></p>
+      </div>
+      <div class="panel" id="advOut"></div>
+    </div>
+  </div>
+</section>
+
+<section class="block" aria-labelledby="tl-h">
+  <div class="wrap">
+    <div class="vig" data-vig="clipboard"></div>
+    <div class="eyebrow">分析工具</div>
+    <h2 id="tl-h">分析其他公司</h2>
+    <p class="lead">上傳永續報告書或貼上文字，系統會以相同的五個面向評分，結果會加入下方比較表。</p>
+    <div class="tool">
+      <div class="panel" style="display:flex;flex-direction:column;gap:12px">
+        <div><label for="company" class="hint" style="display:block;margin:0 0 4px">公司名稱</label><input type="text" id="company" placeholder="例如：聯發科（2454）"></div>
+        <div>
+          <div class="drop" id="drop" tabindex="0" role="button" aria-describedby="drop-hint"><strong>選擇或拖曳檔案</strong>到這裡<br>支援 PDF 與 TXT</div>
+          <input type="file" id="file" accept=".pdf,.txt,application/pdf,text/plain" class="hidden">
+          <p class="hint" id="drop-hint">建議只放「永續供應鏈」章節。檔案只在你的瀏覽器中讀取。</p>
+          <div class="progress" id="prog"><i></i></div>
+        </div>
+        <div><label for="text" class="hint" style="display:block;margin:0 0 4px">或貼上報告文字</label><textarea id="text" rows="7" placeholder="把供應鏈管理章節的文字貼在這裡"></textarea><p class="hint" id="count">0 字</p></div>
+        <div class="row"><button id="run">分析</button><button id="ai" class="brass hidden">用 Claude 深度分析</button><button id="clear" class="ghost">清除</button></div>
+        <p class="status" id="status" role="status"></p>
+      </div>
+      <div class="panel" id="toolOut"><p class="hint" style="margin:0">分析後會在此顯示分數、雷達圖與報告中對應的原文段落。</p></div>
+    </div>
+    <div class="panel" style="margin-top:16px">
+      <div class="row" style="justify-content:space-between;margin-bottom:6px"><h3 style="margin:0;font-size:17px">比較表</h3><div class="row"><button class="ghost" id="copy">複製比較表</button><button class="ghost" id="reset">清空我加的公司</button></div></div>
+      <div class="tablewrap"><table class="cmp" id="cmp"></table></div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div><h4>評分方法</h4>五家指定公司的分數，依公開永續報告書、官網與新聞資料，對照課程五個面向判讀給分。自行上傳的報告用關鍵字比對，只能看出報告有沒有提到某項作法；「用 Claude 深度分析」會再判讀作法的深度與缺口。</div>
+    <div><h4>主要資料來源</h4>各公司 2023–2025 年永續報告書與官網供應鏈專區、台積電責任供應鏈報告、宏碁負責任礦產報告、TCSA 台灣企業永續獎資料，以及遠見、聯合報、Focus Taiwan 相關報導（2026 年 11 月查閱）。</div>
+  </div>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+/* ---------- Framework ---------- */
+const DIMS = [
+  {id:"d1", name:"期望設定與行為準則", src:"指南第3章・UNGC十項原則・SA8000九大要素", ind:[
+    {n:"訂有供應商行為準則", k:["供應商行為準則","行為準則","Code of Conduct","供應商準則","永續採購準則","永續採購政策"]},
+    {n:"對齊國際規範", k:["RBA","EICC","全球盟約","全球契約","UNGC","SA8000","ISO 26000","ISO 20400","國際勞工組織","ILO","世界人權宣言","指導原則","UNGP","OECD","BSCI"]},
+    {n:"納入合約或要求簽署", k:["簽署","承諾書","聲明書","合約","契約","採購條款"]},
+    {n:"要求向上游供應商傳遞", k:["上游供應商","次級供應商","其供應商","下一階","二階供應商","層層","向上游"]},
+    {n:"設有申訴或舉報管道", k:["申訴","檢舉","舉報","吹哨","grievance","whistle","意見信箱","申訴信箱"]}
+  ]},
+  {id:"d2", name:"範圍界定與風險排序", src:"指南第4章 供應鏈繪製與優先順序", ind:[
+    {n:"盤點供應鏈組成", k:["供應鏈組成","供應商家數","供應商分布","一階供應商","供應鏈地圖","供應商類型","採購金額比例","供應商結構"]},
+    {n:"進行風險評估與分級", k:["風險評估","風險分級","高風險供應商","風險矩陣","關鍵供應商","重要供應商","風險等級","風險鑑別"]},
+    {n:"考量國家、產業或產品風險", k:["國家風險","地區風險","產業風險","產品風險","國家別","高風險地區","衝突地區","CAHRA","地緣"]},
+    {n:"延伸至一階以外", k:["二階","三階","Tier 2","Tier 3","Tier2","非一階","次級供應商","下游供應商","原料來源"]},
+    {n:"執行人權盡職調查", k:["盡職調查","盡責調查","due diligence","人權風險","人權衝擊"]}
+  ]},
+  {id:"d3", name:"供應商互動與能力建設", src:"指南第5章監控、糾正、能力建設・第7章產業協作", ind:[
+    {n:"自評問卷", k:["自評","自我評估","SAQ","評估問卷","ESG問卷","永續問卷"]},
+    {n:"實地或第三方稽核", k:["稽核","查核","audit","實地評鑑","現場評鑑","VAP","SMETA","第三方稽核","實地訪查"]},
+    {n:"矯正與預防措施", k:["改善計畫","矯正","CAPA","改善措施","限期改善","缺失改善","改善追蹤","改善率","糾正"]},
+    {n:"培訓、輔導與能力建設", k:["教育訓練","培訓","輔導","工作坊","培力","能力建構","能力建設","學院","研討會"]},
+    {n:"正向激勵", k:["優良供應商","表揚","獎勵","獎金","優先採購","擴大採購","激勵","頒獎"]},
+    {n:"淘汰或終止機制", k:["淘汰","終止合作","停止交易","退場","剔除","終止合約","暫停交易"]},
+    {n:"參與產業協作平台", k:["RBA","SLCP","Higg","Sedex","EcoVadis","TfS","產業聯盟","共同稽核","ZDHC","bluesign"]}
+  ]},
+  {id:"d4", name:"內部治理與商業一致性", src:"指南第6章 內部一致性・SA8000 管理系統", ind:[
+    {n:"董事會或高層監督", k:["董事會","永續委員會","永續發展委員會","高階主管","最高決策"]},
+    {n:"設專責單位或小組", k:["專案小組","專責","權責單位","工作小組","採購部門","供應鏈管理處","委員會"]},
+    {n:"ESG 納入採購決策", k:["納入採購","採購決策","選商","評選","供應商評鑑","評分卡","評分表","QDCS","品質、交期","績效評比"]},
+    {n:"連結績效或薪酬", k:["薪酬","KPI","績效考核","績效指標","考核","獎酬"]},
+    {n:"採購人員永續訓練", k:["採購人員","採購同仁","採購團隊"]}
+  ]},
+  {id:"d5", name:"目標追蹤、可追溯性與揭露", src:"指南第8章・可追溯性指南", ind:[
+    {n:"設定量化目標", re:/(目標|target)[^。\n]{0,30}\d|\d[^。\n]{0,30}(目標|target)/i},
+    {n:"責任礦產或衝突礦產", k:["衝突礦產","責任礦產","RMI","RMAP","3TG","冶煉廠"]},
+    {n:"原物料可追溯", k:["可追溯","追溯","溯源","產銷履歷","traceab","來源證明","FSC","GRS"]},
+    {n:"供應鏈碳管理", k:["範疇三","範疇 3","碳盤查","Scope 3","碳足跡","供應鏈減碳","溫室氣體"]},
+    {n:"外部評比或確信", k:["EcoVadis","CDP","確信","第三方驗證","GRI","SASB","DJSI","道瓊"]},
+    {n:"在地採購", k:["在地採購","本地採購","local procurement","在地化"]}
+  ]}
+];
+
+/* ---------- Rule engine ---------- */
+function sentences(t){ return t.replace(/\r/g,"").split(/(?<=[。！？；!?])|\n+/).map(s=>s.trim()).filter(s=>s.length>3); }
+function esc(s){ return s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+function reEsc(s){ return s.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"); }
+function indRegex(ind){ return ind.re || new RegExp(ind.k.map(reEsc).join("|"),"i"); }
+function hl(s, re){ const g=new RegExp(re.source, re.flags.includes("g")?re.flags:re.flags+"g"); let out="",last=0,m; const raw=s.length>150?s.slice(0,150)+"…":s; while((m=g.exec(raw))){ if(!m[0]){g.lastIndex++;continue;} out+=esc(raw.slice(last,m.index))+"<mark>"+esc(m[0])+"</mark>"; last=m.index+m[0].length;} return out+esc(raw.slice(last)); }
+
+function analyze(text){
+  const sents = sentences(text);
+  const dims = DIMS.map(d=>{
+    const inds = d.ind.map(ind=>{
+      const re = indRegex(ind);
+      const hits = sents.filter(s=>re.test(s));
+      return {n:ind.n, hit:hits.length>0, count:hits.length, ev:hits.slice(0,2).map(s=>hl(s,re))};
+    });
+    const ratio = inds.filter(i=>i.hit).length/inds.length;
+    return {id:d.id, name:d.name, src:d.src, inds, ratio, rating: ratio>=0.75?"g":ratio>=0.4?"w":"b"};
+  });
+  const score = Math.round(dims.reduce((a,d)=>a+d.ratio,0)/dims.length*100);
+  return {dims, score};
+}
+const SYM={g:"●",w:"◐",b:"○"}, LBL={g:"完整",w:"部分",b:"不足"};
+
+
+/* ---------- Five assigned companies (course report analysis, Nov 2026) ---------- */
+const PRESETS = [
+  {company:"台積電", code:"2330", industry:"半導體製造", scores:[95,92,90,85,92],
+   summary:"五家中五個面向最完整者，從準則、稽核一路延伸到能力建設與選商指標；2026 年 10 月高雄 F22 工地 4 死的工安事故，顯示承攬商層層分包仍是管理盲點。",
+   notes:[
+    "《供應商行為準則》2025 年 3 月更新，以 RBA 為藍本並參照 OECD、聯合國工商業與人權指導原則、ILO；適用直接與間接供應商，明訂不得向勞工收取招募費用。",
+    "2024 年識別 112 家高風險供應商；完成 165 項原物料多元貨源方案；廢水方案先篩 425 家、再鎖定 15 家實地查核。",
+    "2024 年 220 場高風險稽核（70 場由 RBA 第三方執行），重大缺失改善率 100%；首次對 4,194 名移工專題稽核；供應商永續學院、綠電共享給供應商。",
+    "準則遵循度為採購決策考量；人權評級與減碳績效納入選商指標，優良供應商獎著重安全與永續。扣分在承攬商工地安全。",
+    "發行責任供應鏈報告與人權報告，原物料 100% 符合負責任礦產標準，資料登錄於 Supply Online 360。"],
+   strengths:["供應商永續學院與綠電共享，從防弊走向興利","人權與碳績效實際納入選商"],
+   gaps:["一階供應商人權自評平均僅 77 分（C 級）","承攬商與下包商的工地安全"]},
+  {company:"宏碁", code:"2353", industry:"資通訊品牌", scores:[92,93,72,88,90],
+   summary:"製造幾乎全數委外，最大特色是把責任穿透到二階、三階，並以季度評分卡把永續表現放進採購常態會議。",
+   notes:[
+    "RBA 會員並採用 RBA 準則；新進供應商須簽署符合性聲明，條文寫入採購合約，並須確認其供應商同樣符合 RBA；發布英國現代奴役聲明。",
+    "依國家、產業、產品風險與重要性兩階段篩選；2024 年二階工廠稽核 971 家次、三階 665 家次。",
+    "採 RBA VAP 第三方稽核、接受 SA8000；自 2008 年累計稽核一階 1,180 家次；2024 年 6 家低於 120 分者經改善後第三方結案。能力建設多為會議與訓練。",
+    "供應商 CSR 評分卡在季度業務審查會提交雙方高階主管，直接影響商務關係。",
+    "連續 13 年發布負責任礦產報告，219 家 3TG 冶煉廠 100% 符合或參與 RMAP，優先礦產擴及鈷、雲母。"],
+   strengths:["二、三階穿透稽核","CSR 評分卡進入季度業務審查"],
+   gaps:["較少分擔改善成本等實質激勵","品牌對 ODM 的壓價與時程壓力未見說明"]},
+  {company:"統一超商", code:"2912", industry:"零售通路", scores:[88,85,68,85,65],
+   summary:"治理架構與風險分級相當完整，強項在食安稽核與包容性採購；供應商 ESG 評估覆蓋率未達自訂目標，勞權稽核深度不及食安。",
+   notes:[
+    "2024 年訂定《永續供應鏈政策》九項承諾；198 件供應合約與 1,019 件採購合約的誠信與 CSR 條款簽署率 100%；人權政策適用供應商。",
+    "依採購金額前 80%、交易必要性、ESG 風險及國家、產業、產品風險，鑑別 114 家重要供應商（4 家非一階）。",
+    "問卷參考 DJSI 與 BSCI；自有食品類 50 家供應商稽核 155 次、合格 100%；永續價值鏈表彰大會、青年深根計畫陪伴 22 組團隊。",
+    "董事會為最高決策單位，永續採購小組每季向高階主管報告，永續績效連結高階主管薪酬。",
+    "永續原物料約近三成、依 ISO 20400 建立機制；2025 年 ESG 評估目標 110 家、實際 102 家，自評未達。"],
+   strengths:["風險分級邏輯完整","以採購力量帶動小農與地方青年"],
+   gaps:["勞權稽核僅及一階，上游農漁與海外代工風險較高","稽核合格率長期 100%，深度待檢視"]},
+  {company:"儒鴻", code:"1476", industry:"紡織成衣", scores:[80,55,65,30,60],
+   summary:"化學品管理與移工招募倫理扎實，稽核有分級與矯正流程；但供應商分級以金額與產能為主，採購行為與永續目標的連動未見揭露。（數據取自 2023 年度報告書）",
+   notes:[
+    "自 2017 年委外合約附《供應商行為準則》，涵蓋反貪腐、勞權、健康安全與環境，並簽署無毒性物質加工聲明，簽署率 100%。",
+    "一階分紗線、化學品、代織、成衣四類，交易額前 50% 列為關鍵；風險評估項目為信用、品質與產能，未以對人與環境的嚴重度排序。",
+    "自評、實地訪視、CAPA，四級評等；2023 年稽核 24 家、6 件優先缺失全數改善；ZDHC MRSL 化學品逾 90%；採 SLCP 並經 Higg 平台分享。",
+    "公開資料未見採購人員績效或下單排程如何與永續目標連動。",
+    "關鍵一階 Higg FEM 完成 62.56%；台灣在地採購 91.97%、越南 44.71%；CDP 氣候 B。移工零付費招募、證件自行保管。"],
+   strengths:["ZDHC 化學品管理","移工零付費招募"],
+   gaps:["二階以上棉花與纖維未見溯源","約 238 家一階供應商每年僅稽核約 24 家","品牌急單壓力如何不轉嫁協力廠"]},
+  {company:"中鋼", code:"2002", industry:"鋼鐵與原物料", scores:[82,50,60,50,52],
+   summary:"管理重心在廠內承攬商工安與下游減碳，做得很深；上游海外礦區的人權與環境盡職調查，公開資料只到合約條款層級。（部分數據為 2022–2024 年）",
+   notes:[
+    "準則涵蓋道德、勞工人權、健康安全、環境、管理系統，2023 年逾 2,550 家簽署，目標 2025 年 3,000、2030 年 3,500 家；煤鐵合約含 ESG 條款；worldsteel 憲章含「負責任的價值鏈」。",
+    "以開發新料源分散單一來源風險（2022 年試用 8 種新料）；未見依礦區所在國或生態敏感度分級。",
+    "協力廠商每年逾 3 萬小時培訓，工安績效佳者最高 2% 獎勵金；碳管理輔導團已輔導 32 家下游業者。",
+    "供應商管理依品質手冊、各類別分屬不同單位，ESG 表現如何影響採購份額較少說明。",
+    "2026 年通過 ISO 37001 反賄賂驗證；礦源國別與盡職調查結果尚未公開。"],
+   strengths:["承攬商工安的金錢激勵","碳管理輔導團帶動下游"],
+   gaps:["海外礦區人權與環境盡職調查","ESG 與採購決策的連動"]}
+];
+
+
+/* ---------- Extra content per company ---------- */
+const ICONS = {
+  chip:'<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="1.5"/><rect x="9.5" y="9.5" width="5" height="5" rx=".5"/><path d="M9 3v3M12 3v3M15 3v3M9 18v3M12 18v3M15 18v3M3 9h3M3 12h3M3 15h3M18 9h3M18 12h3M18 15h3"/></svg>',
+  laptop:'<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="5" width="15" height="10.5" rx="1.2"/><path d="M2.5 18.5h19M10 18.5v-.8h4v.8"/></svg>',
+  store:'<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 9l2-5h13l2 5M3.5 9h17M3.5 9a2.8 2.8 0 0 0 5.7 0 2.8 2.8 0 0 0 5.6 0 2.8 2.8 0 0 0 5.7 0"/><path d="M5 11.5V20h14v-8.5M10 20v-5h4v5"/></svg>',
+  shirt:'<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3.5L3.5 6.5l2 4.5 2.5-1v10.5h8V10l2.5 1 2-4.5L15 3.5a3 3 0 0 1-6 0z"/></svg>',
+  steel:'<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 4h15M4.5 7h15M4.5 17h15M4.5 20h15M4.5 4v3M19.5 4v3M4.5 17v3M19.5 17v3M10.5 7v10M13.5 7v10"/></svg>'
+};
+const DIMICONS = [
+  '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h9l3 3v15H6z"/><path d="M9 10h6M9 14h6M9 18h4"/></svg>',
+  '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17v.5"/></svg>',
+  '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M3 20c0-3 2-5 5-5s5 2 5 5M11 20c0-3 2-5 5-5s5 2 5 5"/></svg>',
+  '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10l9-6 9 6"/><path d="M5 10v9M10 10v9M14 10v9M19 10v9M3 21h18"/></svg>',
+  '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>'
+];
+const EXTRA = [
+  {icon:"chip", hue:"var(--c1)", tag:"五面向最完整，工地安全待加強",
+   view:"稽核數據近乎滿分，但 F22 工地事故顯示報告上的 100% 與現場安全仍有落差。建議進一步揭露承攬商底下的下包層數，並說明下包工人是否納入稽核範圍。",
+   qs:["稽核場次和改善率都很漂亮，為什麼還會發生 F22 工地事故？問題出在稽核範圍，還是趕工壓力？","供應商人權自評平均只有 C 級，台積電應該用獎勵還是罰則把分數拉高？"]},
+  {icon:"laptop", hue:"var(--c2)", tag:"品牌廠卻查到三階",
+   view:"身為品牌廠卻稽核到二階、三階工廠，深度超過許多製造廠。建議補充自身採購行為的說明，例如議價與新品時程如何避免把加班壓力轉嫁給代工廠。",
+   qs:["品牌廠沒有自己的工廠，代工廠工人超時加班，責任該算誰的？","把供應商評分卡放進季度業務會議，真的會影響下單嗎？"]},
+  {icon:"store", hue:"var(--c3)", tag:"食安強，勞權稽核偏淺",
+   view:"食安管理與在地小農採購是明顯強項，但稽核合格率長年維持 100%，可能代表稽核項目偏重品保。建議將遠洋漁獲等強迫勞動高風險商品納入人權盡職調查範圍。",
+   qs:["稽核合格率年年 100%，代表做得好，還是查得不夠深？","便利商店該不該為遠洋漁獲背後的船員勞動條件負責？"]},
+  {icon:"shirt", hue:"var(--c4)", tag:"化學品扎實，分級靠金額",
+   view:"化學品管理與移工零付費招募已達國際品牌要求的水準。建議供應商分級加入人權與環境風險，改變目前以交易金額為主的排序方式。",
+   qs:["品牌急單一來，代工廠要怎麼避免超時？責任在品牌還是儒鴻？","只稽核交易額前 50% 的供應商，會不會漏掉真正高風險的小廠？"]},
+  {icon:"steel", hue:"var(--c5)", tag:"承攬商工安有獎金，礦區空白",
+   view:"以獎勵金鼓勵承攬商改善工安，在五家中相當少見。鋼鐵業最大的風險在海外礦區，建議公開主要礦源國別與對礦商的盡職調查結果。",
+   qs:["中鋼該為海外礦區的人權問題負責嗎？它對國際礦商有足夠的議價力嗎？","碳管理輔導團的經驗，能不能直接套用到人權盡職調查上？"]}
+];
+const BIGQ = [
+  {t:"合格率 100%", q:"稽核合格率年年 100%，是好消息還是警訊？"},
+  {t:"買方的責任", q:"供應商犧牲勞工，常是因為買方壓價和急單。下單的公司該怎麼負責？"},
+  {t:"沒有共同標準", q:"RBA、ZDHC 讓電子和紡織業做得比較好，沒有產業共同標準的零售和鋼鐵業該怎麼辦？"}
+];
+
+/* ---------- Helpers ---------- */
+const $ = id=>document.getElementById(id);
+const avg = a=>Math.round(a.reduce((x,y)=>x+y,0)/a.length);
+const ratingOf = s=> s>=75?"g":s>=40?"w":"b";
+PRESETS.forEach((p,i)=>{ p.score=avg(p.scores); Object.assign(p, EXTRA[i]); });
+const BENCH = DIMS.map((_,k)=>avg(PRESETS.map(p=>p.scores[k])));
+const SHORT = ["準則與期望","範圍與風險","互動與能力","治理與一致","目標與揭露"];
+function scoreChip(s){ const r=ratingOf(s); return `<span class="chip ${r}"><i class="dia"></i>${s}・${LBL[r]}</span>`; }
+function scoreMark(s){ const r=ratingOf(s); return `<span class="sc2"><b>${s}</b><small>／100</small><em class="${r}">${LBL[r]}</em></span>`; }
+function gauge(s){ return `<div class="gauge" aria-hidden="true"><span class="fill" style="--w:${s}%"></span><span class="mk" style="left:${s}%"></span></div>`; }
+function heatColor(s){ const t=Math.max(0,Math.min(1,(s-30)/70)); return `color-mix(in srgb, var(--bronze-mid) ${Math.round(10+t*62)}%, var(--surface))`; }
+
+/* ---------- Radar ---------- */
+function radar(layers){
+  // layers: [{vals, stroke, fill, dash, width, labels}]
+  const W=460,H=340,cx=230,cy=178,R=112,n=5;
+  const pt=(k,v)=>{const a=-Math.PI/2+k*2*Math.PI/n;return [cx+Math.cos(a)*R*v/100, cy+Math.sin(a)*R*v/100];};
+  const poly=vals=>vals.map((v,k)=>pt(k,v).map(x=>x.toFixed(1)).join(",")).join(" ");
+  let g="";
+  [20,40,60,80,100].forEach(r=>{ g+=`<polygon points="${poly(Array(n).fill(r))}" fill="${r===100?'var(--paper)':'none'}" stroke="var(--line)" stroke-width="1"/>`; });
+  [20,40,60,80].forEach(r=>{ const [x,y]=pt(0,r); g+=`<text x="${x+5}" y="${y+12}" font-size="10" fill="var(--muted)">${r}</text>`; });
+  for(let k=0;k<n;k++){ const [x,y]=pt(k,100); g+=`<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="var(--line)"/>`;
+    const [lx,ly]=pt(k,124); const anchor= Math.abs(lx-cx)<8?"middle":(lx>cx?"start":"end");
+    g+=`<text x="${lx}" y="${ly+(ly<cy-20?-2:ly>cy+20?12:4)}" font-size="12.5" text-anchor="${anchor}" fill="var(--ink)">${SHORT[k]}</text>`; }
+  layers.forEach(L=>{ if(!L||!L.vals) return;
+    g+=`<polygon points="${poly(L.vals)}" fill="${L.fill||'none'}" fill-opacity="${L.fo||0}" stroke="${L.stroke}" stroke-width="${L.width||2}" ${L.dash?`stroke-dasharray="${L.dash}"`:""}/>`;
+    if(L.labels) L.vals.forEach((v,k)=>{ const [x,y]=pt(k,v); g+=`<circle cx="${x}" cy="${y}" r="3.6" fill="${L.stroke}"/><text x="${x}" y="${y-8}" font-size="11.5" font-weight="700" text-anchor="middle" fill="var(--ink)">${v}</text>`; });
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="五大面向雷達圖：${SHORT.map((s,k)=>s+" "+layers[0].vals[k]+" 分").join("，")}" style="width:100%;max-width:440px;height:auto">${g}</svg>`;
+}
+
+/* ---------- Engraved icons (variable line weight + hatching, light from top-left) ---------- */
+const LD=[.55,.83];
+function _area(p){ let a=0; for(let i=0;i<p.length;i++){ const q=p[(i+1)%p.length]; a+=p[i][0]*q[1]-q[0]*p[i][1]; } return a/2; }
+function _quad(p,q,nx,ny,w){ const h=w/2; return `${(p[0]+nx*h).toFixed(2)},${(p[1]+ny*h).toFixed(2)} ${(q[0]+nx*h).toFixed(2)},${(q[1]+ny*h).toFixed(2)} ${(q[0]-nx*h).toFixed(2)},${(q[1]-ny*h).toFixed(2)} ${(p[0]-nx*h).toFixed(2)},${(p[1]-ny*h).toFixed(2)}`; }
+function engr(pts, opts){ // closed outline with thick shadow edges, thin lit edges
+  const o=Object.assign({thin:.55,thick:2.6},opts||{}); const A=_area(pts); let out="", ws=[];
+  for(let i=0;i<pts.length;i++){ const p=pts[i], q=pts[(i+1)%pts.length]; const dx=q[0]-p[0], dy=q[1]-p[1], L=Math.hypot(dx,dy)||1;
+    let nx=dy/L, ny=-dx/L; if(A<0){ nx=-nx; ny=-ny; }
+    const d=nx*LD[0]+ny*LD[1]; const w = d>0 ? o.thin+(o.thick-o.thin)*d : o.thin; ws.push(w);
+    out+=`<polygon points="${_quad(p,q,nx,ny,w)}"/>`; }
+  pts.forEach((p,i)=>{ const r=Math.max(ws[i],ws[(i-1+ws.length)%ws.length])/2; out+=`<circle cx="${p[0]}" cy="${p[1]}" r="${r.toFixed(2)}"/>`; });
+  return out;
+}
+function taper(x1,y1,x2,y2,w1,w2){ const dx=x2-x1, dy=y2-y1, L=Math.hypot(dx,dy)||1, nx=dy/L, ny=-dx/L;
+  return `<polygon points="${(x1+nx*w1/2).toFixed(2)},${(y1+ny*w1/2).toFixed(2)} ${(x2+nx*w2/2).toFixed(2)},${(y2+ny*w2/2).toFixed(2)} ${(x2-nx*w2/2).toFixed(2)},${(y2-ny*w2/2).toFixed(2)} ${(x1-nx*w1/2).toFixed(2)},${(y1-ny*w1/2).toFixed(2)}"/>`; }
+const P = a=>a.map(p=>p.join(",")).join(" ");
+const ENG = {
+  steel(u){ const F=[[12,17],[42,17],[42,23],[31,23],[31,42],[42,42],[42,48],[12,48],[12,42],[23,42],[23,23],[12,23]],
+      T=[[12,17],[20,11],[50,11],[42,17]], R1=[[42,17],[50,11],[50,17],[42,23]], W=[[31,23],[39,23],[39,36],[31,42]],
+      B=[[31,42],[39,36],[50,36],[42,42]], R2=[[42,42],[50,36],[50,42],[42,48]];
+    return `<polygon points="${P(R1)}" fill="url(#d${u})"/><polygon points="${P(R2)}" fill="url(#d${u})"/><polygon points="${P(W)}" fill="url(#x${u})"/><polygon points="${P(B)}" fill="url(#h${u})"/><polygon points="${P([[23,23],[31,23],[31,42],[23,42]])}" fill="url(#h${u})"/>`
+      + engr(F) + engr(T,{thick:1.2}) + engr(R1,{thin:.5,thick:2}) + engr(W,{thin:.4,thick:1.4}) + engr(R2,{thin:.5,thick:2.4})
+      + taper(14,19.5,28,19.5,.9,.2) + taper(14,45,28,45,.9,.2); },
+  chip(u){ let s=`<polygon points="${P([[43,21],[48,16],[48,48],[43,43]])}" fill="url(#d${u})"/><polygon points="${P([[21,43],[43,43],[48,48],[16,48]])}" fill="url(#d${u})"/><polygon points="${P([[26,26],[38,26],[38,38],[26,38]])}" fill="url(#x${u})"/>`;
+    s+=engr([[16,16],[48,16],[48,48],[16,48]]) + engr([[21,21],[43,21],[43,43],[21,43]],{thin:.4,thick:1.3}) + engr([[26,26],[38,26],[38,38],[26,38]],{thin:.5,thick:1.6});
+    [22,28,34,40].forEach(v=>{ s+=taper(v+.6,15,v+.6,8.5,1.3,.5)+taper(v+.6,49,v+.6,56,2.6,1)+taper(49,v+.6,56,v+.6,2.6,1)+taper(15,v+.6,8.5,v+.6,1.3,.5); });
+    return s; },
+  shirt(u){ const S=[[24,10],[18,13],[8,19],[12,29],[18,27],[18,54],[46,54],[46,27],[52,29],[56,19],[46,13],[40,10],[36,14],[32,15.5],[28,14]];
+    return `<polygon points="${P([[34,15],[36,14],[40,10],[46,13],[56,19],[52,29],[46,27],[46,54],[35,54]])}" fill="url(#h${u})"/><polygon points="${P([[46,27],[52,29],[50.5,25],[46,23]])}" fill="url(#x${u})"/><polygon points="${P([[40,54],[46,54],[46,30],[42,34]])}" fill="url(#d${u})"/>`
+      + engr(S,{thick:2.8}) + taper(28,14,32,20,1.6,.5)+taper(32,20,36,14,.5,1.8) + taper(24,30,22.5,51,.2,1.3) + taper(40,31,41.5,51,.2,1.5) + taper(18,27,18,20,1.1,.2) + taper(46,27,46,20,1.6,.2); },
+  laptop(u){ return `<polygon points="${P([[19,14],[45,14],[46,34],[18,34]])}" fill="url(#h${u})"/><polygon points="${P([[4,50],[60,50],[60,53.5],[4,53.5]])}" fill="url(#d${u})"/><polygon points="${P([[48,10],[50,38],[46,34],[45,14]])}" fill="url(#d${u})"/>`
+      + engr([[16,10],[48,10],[50,38],[14,38]],{thick:2.6}) + engr([[19,14],[45,14],[46,34],[18,34]],{thin:.4,thick:1.2})
+      + engr([[8,40],[56,40],[60,50],[4,50]],{thick:1.4}) + engr([[4,50],[60,50],[60,53.5],[4,53.5]],{thick:2.4})
+      + taper(13,43,51,43,.4,.9) + taper(12,46,52,46,.4,1) + engr([[27,47.2],[37,47.2],[37.4,49],[26.6,49]],{thin:.35,thick:.9})
+      + taper(21,17,27,17,.8,.15); },
+  store(u){ let s=`<polygon points="${P([[48,22],[52,22],[52,54],[48,54]])}" fill="url(#d${u})"/><polygon points="${P([[27,36],[37,36],[37,54],[27,54]])}" fill="url(#d${u})"/><polygon points="${P([[16,30],[24,30],[24,42],[16,42]])}" fill="url(#x${u})"/><polygon points="${P([[40,30],[48,30],[48,42],[40,42]])}" fill="url(#x${u})"/>`;
+    const xs=[8,20,32,44,56], ts=[14,23,32,41,50];
+    for(let k=0;k<4;k++) if(k%2===1) s+=`<polygon points="${P([[ts[k],10],[ts[k+1],10],[xs[k+1],22],[xs[k],22]])}" fill="url(#h${u})"/>`;
+    s+=engr([[12,22],[52,22],[52,54],[12,54]],{thick:2.6}) + engr([[8,22],[14,10],[50,10],[56,22]],{thick:1.8});
+    for(let k=1;k<4;k++) s+=taper(ts[k],10,xs[k],22,.4,1.1);
+    for(let k=0;k<4;k++){ const a=xs[k], b=xs[k+1], m=(a+b)/2; s+=`<path d="M${a} 22 Q${m} 30 ${b} 22" fill="none" stroke="currentColor" stroke-width="${k>1?1.9:1.1}"/>`; }
+    s+=engr([[27,36],[37,36],[37,54],[27,54]],{thin:.5,thick:1.6}) + engr([[16,30],[24,30],[24,42],[16,42]],{thin:.4,thick:1.4}) + engr([[40,30],[48,30],[48,42],[40,42]],{thin:.4,thick:1.4})
+      + taper(4,55.5,60,55.5,.6,2.6);
+    return s; }
+};
+let _eid=0;
+function engraved(key, color, size, pos){
+  const u="e"+(++_eid);
+  const pat=(id,sp,w,rot,cross)=>`<pattern id="${id}${u}" width="${sp}" height="${sp}" patternUnits="userSpaceOnUse" patternTransform="rotate(${rot})"><line x1="0" y1="0" x2="0" y2="${sp}" stroke="${color}" stroke-width="${w}"/>${cross?`<line x1="0" y1="0" x2="${sp}" y2="0" stroke="${color}" stroke-width="${w}"/>`:""}</pattern>`;
+  const at = pos ? ` x="${pos[0]}" y="${pos[1]}"` : "";
+  return `<svg${at} width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true" style="color:${color}"><defs>${pat("h",2.8,.55,45)}${pat("d",1.7,.7,45)}${pat("x",2.2,.5,45,true)}</defs><g fill="${color}">${ENG[key](u)}</g></svg>`;
+}
+
+/* ---------- Engraved illustrations ---------- */
+const circPts=(cx,cy,r,n=40,ry)=>Array.from({length:n},(_,k)=>[+(cx+r*Math.cos(k/n*Math.PI*2)).toFixed(2),+(cy+(ry||r)*Math.sin(k/n*Math.PI*2)).toFixed(2)]);
+function patDefs(c,pre){ const pat=(id,sp,w,rot,cross)=>`<pattern id="${pre}${id}" width="${sp}" height="${sp}" patternUnits="userSpaceOnUse" patternTransform="rotate(${rot})"><line x1="0" y1="0" x2="0" y2="${sp}" stroke="${c}" stroke-width="${w}"/>${cross?`<line x1="0" y1="0" x2="${sp}" y2="0" stroke="${c}" stroke-width="${w}"/>`:""}</pattern>`;
+  return pat("h",3.2,.6,45)+pat("d",2,.75,45)+pat("x",2.6,.55,45,true)+pat("v",3.4,.6,90); }
+function person(x,y,s,f){ // worker with hard hat, s=scale
+  let o=engr(circPts(x,y-26*s,5*s,18),{thin:.4,thick:1.6});
+  o+=engr([[x-7*s,y-31*s],[x+7*s,y-31*s],[x+5*s,y-35*s],[x-5*s,y-35*s]],{thin:.4,thick:1.4})+taper(x-9*s,y-31*s,x+9*s,y-31*s,1.6,1.6);
+  const body=[[x-7*s,y-19*s],[x+7*s,y-19*s],[x+8*s,y-2*s],[x-8*s,y-2*s]];
+  o+=`<polygon points="${P(body)}" fill="url(#${f}h)"/>`+engr(body,{thin:.5,thick:2});
+  o+=taper(x-4*s,y-2*s,x-5*s,y+12*s,2.4*s,1.6*s)+taper(x+4*s,y-2*s,x+5*s,y+12*s,2.8*s,2*s);
+  o+=taper(x-7*s,y-17*s,x-12*s,y-5*s,2*s,1.2*s)+taper(x+7*s,y-17*s,x+12*s,y-6*s,2.4*s,1.4*s);
+  return o; }
+function renderScene(){
+  const c="#cfa06b", f="s"; let s="";
+  const G=268; // ground
+  // globe (UN Global Compact) top-right
+  const gx=620, gy=86, gr=46;
+  s+=`<path d="M${gx} ${gy-gr} A${gr} ${gr} 0 0 1 ${gx} ${gy+gr} A${gr*.45} ${gr} 0 0 0 ${gx} ${gy-gr}" fill="url(#${f}d)"/>`;
+  s+=engr(circPts(gx,gy,gr,48),{thin:.5,thick:2.8});
+  [.45,.8].forEach(k=>{ s+=`<ellipse cx="${gx}" cy="${gy}" rx="${gr*k}" ry="${gr}" fill="none" stroke="${c}" stroke-width=".7"/>`; });
+  s+=taper(gx,gy-gr,gx,gy+gr,.5,1.4);
+  [-.55,0,.55].forEach(k=>{ const yy=gy+gr*k, w=Math.sqrt(1-k*k)*gr; s+=taper(gx-w,yy,gx+w,yy,.4,1.3); });
+  s+=`<path d="M${gx-gr-10} ${gy+14} Q${gx} ${gy+34} ${gx+gr+12} ${gy-6}" fill="none" stroke="${c}" stroke-width="1.4"/>`;
+  // ground and road
+  s+=taper(120,G,720,G,.4,2.6);
+  for(let x=140;x<720;x+=26) s+=taper(x,G+9,x+14,G+9,.3,.9);
+  // mine (left): hill + tunnel + cart
+  const hill=[[150,G],[205,175],[232,192],[262,160],[330,G]];
+  s+=`<polygon points="${P([[262,160],[330,G],[240,G]])}" fill="url(#${f}h)"/>`+engr(hill,{thin:.5,thick:2.4});
+  s+=`<path d="M218 ${G} L218 238 Q235 220 252 238 L252 ${G} Z" fill="url(#${f}x)"/>`+`<path d="M218 ${G} L218 238 Q235 220 252 238 L252 ${G}" fill="none" stroke="${c}" stroke-width="2"/>`;
+  const cart=[[262,248],[296,248],[292,262],[266,262]];
+  s+=`<polygon points="${P(cart)}" fill="url(#${f}d)"/>`+engr(cart,{thin:.5,thick:1.8})+engr(circPts(270,264,3.5,14),{thin:.6,thick:1.4})+engr(circPts(288,264,3.5,14),{thin:.6,thick:1.4});
+  s+=`<path d="M266 248 q6 -8 12 -2 q6 -9 14 2" fill="url(#${f}x)" stroke="${c}" stroke-width=".9"/>`;
+  // factory (centre-left) with chimney & smoke
+  const fac=[[340,G],[340,214],[364,198],[364,214],[388,198],[388,214],[412,198],[412,214],[436,198],[436,G]];
+  s+=`<polygon points="${P([[412,214],[436,198],[436,G],[412,G]])}" fill="url(#${f}d)"/>`+engr(fac,{thin:.5,thick:2.6});
+  [352,376,400].forEach(x=>{ const w=[[x,228],[x+12,228],[x+12,244],[x,244]]; s+=`<polygon points="${P(w)}" fill="url(#${f}v)"/>`+engr(w,{thin:.4,thick:1.2}); });
+  const ch=[[420,198],[430,198],[432,150],[418,150]];
+  s+=`<polygon points="${P(ch)}" fill="url(#${f}h)"/>`+engr(ch,{thin:.5,thick:2});
+  s+=`<path d="M425 146 q-10 -10 2 -20 q12 -10 0 -22 q-8 -8 6 -16" fill="none" stroke="${c}" stroke-width="1.6"/><path d="M431 146 q8 -12 -2 -20 q-10 -9 4 -22" fill="none" stroke="${c}" stroke-width=".6"/>`;
+  // leaf over factory (sustainability)
+  s+=`<path d="M372 182 q14 -30 44 -26 q-6 30 -44 26 z" fill="url(#${f}h)"/><path d="M372 182 q14 -30 44 -26 q-6 30 -44 26 z" fill="none" stroke="${c}" stroke-width="1.4"/>`+taper(374,180,410,160,1.2,.3);
+  // workers (labour rights)
+  s+=person(462,G-12,1.05,f)+person(490,G-12,.95,f)+person(516,G-12,1,f);
+  // magnifier (audit) over workers
+  s+=engr(circPts(490,206,30,40),{thin:.6,thick:3})+`<circle cx="490" cy="206" r="25" fill="none" stroke="${c}" stroke-opacity=".5" stroke-dasharray="1.5 3"/>`;
+  s+=taper(511,227,540,252,4,6.5);
+  s+=`<path d="M474 196 l6 7 l14 -16" fill="none" stroke="${c}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>`;
+  // truck heading to store
+  const box=[[560,224],[624,224],[624,256],[560,256]], cab=[[624,236],[646,236],[654,248],[654,256],[624,256]];
+  s+=`<polygon points="${P(box)}" fill="url(#${f}v)"/>`+engr(box,{thin:.5,thick:2.2})+`<polygon points="${P(cab)}" fill="url(#${f}d)"/>`+engr(cab,{thin:.5,thick:2});
+  [574,610,642].forEach(x=>{ s+=engr(circPts(x,259,6,18),{thin:.6,thick:2})+`<circle cx="${x}" cy="259" r="2" fill="${c}"/>`; });
+  // store (right)
+  const st=[[668,G],[668,214],[712,214],[712,G]], aw=[[662,214],[668,198],[712,198],[718,214]];
+  s+=`<polygon points="${P([[700,214],[712,214],[712,G],[700,G]])}" fill="url(#${f}d)"/>`+engr(st,{thin:.5,thick:2.4})+`<polygon points="${P(aw)}" fill="url(#${f}h)"/>`+engr(aw,{thin:.5,thick:1.6});
+  s+=engr([[682,240],[696,240],[696,G],[682,G]],{thin:.4,thick:1.4});
+  // flow path (dashed) from mine to store
+  s+=`<path d="M300 ${G-30} C 330 150, 440 120, 560 170 S 650 190, 690 190" fill="none" stroke="${c}" stroke-width="1.2" stroke-dasharray="3 6"/>`;
+  // sky strokes
+  for(let i=0;i<9;i++){ const y=30+i*13, x1=260+((i*53)%120), x2=560-((i*37)%140); s+=taper(x1,y,x2,y,.15,.15+i*.05); }
+  $("scene").innerHTML=`<svg viewBox="0 0 720 320" preserveAspectRatio="xMaxYMax slice" aria-hidden="true"><defs>${patDefs(c,f)}
+    <linearGradient id="sfade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".28" stop-color="#fff" stop-opacity="1"/></linearGradient>
+    <mask id="smask"><rect width="720" height="320" fill="url(#sfade)"/></mask></defs><g fill="${c}" mask="url(#smask)">${s}</g></svg>`;
+}
+
+/* section vignettes on the light middle */
+const VIG = {
+  scale(f,c){ // balance scale: weighing / scoring
+    let s=taper(80,18,80,92,3.4,2)+engr([[62,92],[98,92],[104,100],[56,100]],{thin:.5,thick:2.4})+`<polygon points="${P([[62,92],[98,92],[104,100],[56,100]])}" fill="url(#${f}d)"/>`;
+    s+=taper(34,30,126,24,1.2,2.6)+engr(circPts(80,18,4,14),{thin:.5,thick:1.6});
+    [[34,30],[126,24]].forEach(([x,y],k)=>{ s+=taper(x,y,x-14,y+30,.4,.8)+taper(x,y,x+14,y+30,.5,1);
+      const pan=`M${x-18} ${y+30} Q${x} ${y+46} ${x+18} ${y+30} Z`; s+=`<path d="${pan}" fill="url(#${f}${k?'d':'h'})"/><path d="${pan}" fill="none" stroke="${c}" stroke-width="${k?2.2:1.2}"/>`; });
+    return s; },
+  magnifier(f,c){ // report under magnifier
+    const doc=[[22,14],[82,14],[96,28],[96,100],[22,100]];
+    let s=`<polygon points="${P([[82,14],[96,28],[82,28]])}" fill="url(#${f}d)"/>`+engr(doc,{thin:.5,thick:2.4});
+    [34,44,54].forEach(y=>s+=taper(32,y,84,y,.4,1));
+    [[34,88,8],[48,88,18],[62,88,28],[76,88,14]].forEach(([x,y,h])=>{ const b=[[x,y-h],[x+8,y-h],[x+8,y],[x,y]]; s+=`<polygon points="${P(b)}" fill="url(#${f}x)"/>`+engr(b,{thin:.4,thick:1.2}); });
+    s+=engr(circPts(104,58,24,40),{thin:.6,thick:3.2})+`<circle cx="104" cy="58" r="20" fill="url(#${f}h)" fill-opacity=".5"/>`+taper(121,75,146,100,4,7);
+    return s; },
+  dialog(f,c){ // two speech bubbles
+    const b1=[[12,16],[86,16],[86,58],[40,58],[26,72],[30,58],[12,58]];
+    const b2=[[64,44],[144,44],[144,88],[130,88],[134,102],[116,88],[64,88]];
+    let s=`<polygon points="${P(b2)}" fill="url(#${f}h)"/>`+engr(b2,{thin:.5,thick:2.6})+`<polygon points="${P(b1)}" fill="#f7f1e8"/>`+engr(b1,{thin:.5,thick:2.2});
+    [28,38,48].forEach((y,i)=>s+=taper(24,y,74-i*10,y,.4,1));
+    s+=`<text x="96" y="74" font-size="18" fill="${c}" font-family="var(--display)" font-weight="700">？</text>`;
+    return s; },
+  book(f,c){ // open book + papers with spark (AI reading literature)
+    let s=`<path d="M80 34 Q50 22 18 30 L18 96 Q50 88 80 100 Z" fill="url(#${f}h)"/><path d="M80 34 Q110 22 142 30 L142 96 Q110 88 80 100 Z" fill="url(#${f}d)" fill-opacity=".7"/>`;
+    s+=`<path d="M80 34 Q50 22 18 30 L18 96 Q50 88 80 100 Q110 88 142 96 L142 30 Q110 22 80 34 Z" fill="none" stroke="${c}" stroke-width="2"/>`+taper(80,34,80,100,1,2.6);
+    [46,56,66,76].forEach(y=>{ s+=taper(28,y-4,70,y,.3,.8); });
+    s+=`<path d="M118 6 l4 10 l10 4 l-10 4 l-4 10 l-4 -10 l-10 -4 l10 -4 z" fill="${c}"/><path d="M136 32 l2 5 l5 2 l-5 2 l-2 5 l-2 -5 l-5 -2 l5 -2 z" fill="${c}"/>`;
+    return s; },
+  pen(f,c){ // quill writing on a note card
+    const card=[[14,40],[118,40],[118,102],[14,102]];
+    let s=`<polygon points="${P([[106,40],[118,40],[118,102],[106,102]])}" fill="url(#${f}d)"/>`+engr(card,{thin:.5,thick:2.4});
+    [56,68,80].forEach((y,i)=>s+=taper(26,y,96-i*14,y,.4,1));
+    s+=`<path d="M64 92 q8 -6 14 0 q6 6 12 -2" fill="none" stroke="${c}" stroke-width="1.6"/>`;
+    const quill=`M150 6 C128 14 108 40 92 76 L96 78 C114 46 132 24 150 6 Z`;
+    s+=`<path d="${quill}" fill="url(#${f}h)"/><path d="${quill}" fill="none" stroke="${c}" stroke-width="1.6"/>`+taper(150,6,90,84,.4,2.4);
+    for(let k=0;k<6;k++){ const t=k/6, x=146-t*46, y=10+t*58; s+=taper(x,y,x-10+t*4,y+3,.3,.8); }
+    return s; },
+  clipboard(f,c){ // audit checklist
+    const bd=[[30,16],[110,16],[110,104],[30,104]];
+    let s=`<polygon points="${P([[98,16],[110,16],[110,104],[98,104]])}" fill="url(#${f}d)"/>`+engr(bd,{thin:.5,thick:2.6})+engr([[54,8],[86,8],[90,22],[50,22]],{thin:.5,thick:2})+`<polygon points="${P([[54,8],[86,8],[90,22],[50,22]])}" fill="url(#${f}x)"/>`;
+    [38,56,74,92].forEach((y,i)=>{ s+=engr([[40,y-6],[50,y-6],[50,y+4],[40,y+4]],{thin:.4,thick:1.2})+taper(58,y,98-i*6,y,.4,1);
+      if(i<3) s+=`<path d="M41 ${y-1} l3 4 l7 -10" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`; });
+    s+=taper(118,40,140,96,1.4,5)+`<polygon points="118,40 114,34 121,36" fill="${c}"/>`;
+    return s; }
+};
+let _vid=0;
+function vignette(kind){ const c="#9a6a3c", f="v"+(++_vid);
+  return `<svg viewBox="0 0 160 110" aria-hidden="true"><defs>${patDefs(c,f)}</defs><g fill="${c}">${VIG[kind](f,c)}</g></svg>`; }
+function renderVignettes(){ document.querySelectorAll("[data-vig]").forEach(el=>{ el.innerHTML=vignette(el.dataset.vig); }); }
+
+/* ---------- Hero value-chain diagram ---------- */
+function renderHero(){
+  const order=[{i:4,stage:"原料"},{i:0,stage:"零組件"},{i:3,stage:"成品代工"},{i:1,stage:"品牌"},{i:2,stage:"通路"}];
+  const W=640,H=246,y=96,xs=[64,192,320,448,576],R=33;
+  // engraved axis: tapered double rule thin→thick, ticks above each stage, diamond and engraved arrowhead
+  const AY=30, ax1=40, ax2=592;
+  let g=`<defs><linearGradient id="axg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="var(--bronze-lo)"/><stop offset=".5" stop-color="var(--bronze-mid)"/><stop offset="1" stop-color="var(--bronze-hi)"/></linearGradient></defs>
+    <g fill="url(#axg)">
+      ${taper(ax1+10,AY,ax2-14,AY,.5,3.2)}
+      ${taper(ax1+10,AY+5,ax2-20,AY+5,.25,.9)}
+      <polygon points="${ax2-18},${AY-7} ${ax2+6},${AY+1.5} ${ax2-18},${AY+10} ${ax2-12},${AY+1.5}"/>
+      <polygon points="${ax1},${AY+2} ${ax1+6},${AY-3} ${ax1+12},${AY+2} ${ax1+6},${AY+7}"/>
+      ${xs.map((x,k)=>taper(x,AY-1,x,AY-7-k*.6,1+k*.25,.4)).join("")}
+      ${xs.slice(0,4).map((x,k)=>{const m=(x+xs[k+1])/2; return taper(m,AY+1,m,AY-3,.6,.2);}).join("")}
+    </g>
+    <text x="${ax1}" y="${AY-13}" font-size="11" fill="var(--on-navy-muted)" letter-spacing="3">上游</text>
+    <text x="${ax1+34}" y="${AY-13}" font-size="8.5" fill="var(--bronze-mid)" letter-spacing="2.5">UPSTREAM</text>
+    <text x="${(ax1+ax2)/2}" y="${AY-13}" font-size="9.5" text-anchor="middle" fill="var(--bronze-mid)" letter-spacing="4">價值鏈流向 · VALUE CHAIN</text>
+    <text x="${ax2}" y="${AY-13}" font-size="11" fill="var(--on-navy-muted)" text-anchor="end" letter-spacing="3">下游</text>
+    <text x="${ax2-34}" y="${AY-13}" font-size="8.5" fill="var(--bronze-mid)" text-anchor="end" letter-spacing="2.5">DOWNSTREAM</text>`;
+  for(let k=0;k<4;k++){ const a=xs[k]+R+2, b=xs[k+1]-R-4;
+    g+=`<line x1="${a}" y1="${y}" x2="${b-6}" y2="${y}" stroke="var(--hline)" stroke-width="3" stroke-linecap="round"/>
+    <line class="flow" x1="${a}" y1="${y}" x2="${b-6}" y2="${y}" stroke="var(--bronze-hi)" stroke-width="3" stroke-linecap="round"/>
+    <path d="M${b-10} ${y-8} L${b+1} ${y} L${b-10} ${y+8}" fill="none" stroke="var(--bronze-hi)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`; }
+  order.forEach((o,k)=>{ const p=Object.assign({},PRESETS[o.i]); p.hue=p.hue.replace("--c","--h"); const x=xs[k];
+    const icon=engraved(p.icon, p.hue, 58, [x-29, y-31]);
+    g+=`<g class="node hnode" data-jump="${o.i}" tabindex="0" role="button" aria-label="查看${esc(p.company)}的五面向評分" style="animation-delay:${.4+k*.2}s;color:${p.hue}">
+      <rect x="${x-52}" y="${y-40}" width="104" height="178" rx="10" class="hbg"/>
+      <g class="ico" style="animation-delay:${k*.35}s">${icon}</g>
+      <text x="${x}" y="${y+58}" text-anchor="middle" font-size="11" fill="var(--on-navy-muted)" letter-spacing="2">${o.stage}</text>
+      <text x="${x}" y="${y+79}" text-anchor="middle" font-size="15" font-weight="700" fill="var(--on-navy)">${esc(p.company)}</text>
+      <text x="${x}" y="${y+104}" text-anchor="middle" font-size="20" font-weight="700" fill="${p.hue}" font-family="var(--display)">${p.score}</text>
+      <g class="hcta"><rect x="${x-36}" y="${y+114}" width="72" height="20" rx="10" class="ctabg"/>
+      <text x="${x}" y="${y+128}" text-anchor="middle" font-size="10.5" letter-spacing="1.5" class="ctatx">查看評分 ›</text></g>
+    </g>`; });
+  $("chainFig").innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="五家公司在供應鏈中的位置，由上游到下游依序為：中鋼（原料）、台積電（零組件）、儒鴻（成品代工）、宏碁（品牌）、統一超商（通路），並標示各自的完整度分數" font-family="var(--body)">${g}</svg>`;
+}
+
+/* ---------- Engraved mini icons for flip cards ---------- */
+const MINI = {
+  doc(u){ const d=[[16,8],[42,8],[52,18],[52,56],[16,56]]; let s=`<polygon points="${P([[42,8],[52,18],[42,18]])}" fill="url(#d${u})"/><polygon points="${P([[46,22],[52,22],[52,56],[46,56]])}" fill="url(#h${u})"/>`+engr(d);
+    [24,31,38].forEach(y=>s+=taper(22,y,44,y,.4,1.1)); s+=`<path d="M22 47 l4 4 l8 -9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>`; return s; },
+  risk(u){ const t=[[32,8],[58,54],[6,54]]; return `<polygon points="${P([[32,8],[58,54],[34,54]])}" fill="url(#h${u})"/>`+engr(t,{thick:3})+taper(32,24,32,40,3.4,2)+`<circle cx="32" cy="46.5" r="2.4"/>`; },
+  people(u){ let s=""; [[22,1],[42,1.1]].forEach(([x,k])=>{ s+=engr(circPts(x,20,6.5*k,20),{thin:.4,thick:1.8}); const b=[[x-10*k,52],[x-9*k,36],[x,32],[x+9*k,36],[x+10*k,52]]; s+=`<polygon points="${P([[x,32],[x+9*k,36],[x+10*k,52],[x+2,52]])}" fill="url(#h${u})"/>`+engr(b,{thick:2.2}); }); return s+taper(6,56,58,56,.5,2.4); },
+  hall(u){ let s=`<polygon points="${P([[8,22],[32,8],[56,22]])}" fill="url(#h${u})"/>`+engr([[8,22],[32,8],[56,22]],{thick:2}); [14,25,36,47].forEach(x=>{ s+=`<polygon points="${P([[x+3,26],[x+6,26],[x+6,50],[x+3,50]])}" fill="url(#d${u})"/>`+engr([[x,26],[x+6,26],[x+6,50],[x,50]],{thin:.4,thick:1.6}); }); return s+taper(6,54,58,54,1,3)+taper(8,58,56,58,.5,1.6); },
+  lens(u){ return `<circle cx="27" cy="27" r="15" fill="url(#h${u})" fill-opacity=".6"/>`+engr(circPts(27,27,18,36),{thin:.6,thick:3.2})+taper(40,40,56,56,4,7)+taper(19,21,25,15,1.4,.3); },
+  globe(u){ let s=`<path d="M32 8 A24 24 0 0 1 32 56 A11 24 0 0 0 32 8" fill="url(#d${u})"/>`+engr(circPts(32,32,24,40),{thin:.5,thick:2.8});
+    [.45,.85].forEach(k=>s+=`<ellipse cx="32" cy="32" rx="${24*k}" ry="24" fill="none" stroke="currentColor" stroke-width=".7"/>`); [-.5,0,.5].forEach(k=>{ const y=32+24*k, w=Math.sqrt(1-k*k)*24; s+=taper(32-w,y,32+w,y,.4,1.2); }); return s; },
+  shield(u){ const sh=[[32,6],[54,14],[52,36],[32,58],[12,36],[10,14]]; return `<polygon points="${P([[32,6],[54,14],[52,36],[32,58]])}" fill="url(#h${u})"/>`+engr(sh,{thick:3})+`<path d="M22 32 l7 7 l13 -15" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`; },
+  book(u){ return `<path d="M32 16 Q20 10 8 13 L8 50 Q20 47 32 53 Z" fill="url(#h${u})"/><path d="M32 16 Q44 10 56 13 L56 50 Q44 47 32 53 Z" fill="url(#d${u})" fill-opacity=".7"/><path d="M32 16 Q20 10 8 13 L8 50 Q20 47 32 53 Q44 47 56 50 L56 13 Q44 10 32 16 Z" fill="none" stroke="currentColor" stroke-width="1.8"/>`+taper(32,16,32,53,1,2.8)+taper(13,24,27,26,.3,.8)+taper(13,31,27,33,.3,.8)+taper(13,38,27,40,.3,.8); },
+  chain(u){ let s=""; [[22,26],[42,38]].forEach(([x,y])=>{ s+=`<rect x="${x-14}" y="${y-8}" width="28" height="16" rx="8" fill="none" stroke="currentColor" stroke-width="5" stroke-opacity=".25"/>`+`<rect x="${x-14}" y="${y-8}" width="28" height="16" rx="8" fill="none" stroke="currentColor" stroke-width="1.4"/>`+taper(x-8,y+8,x+10,y+8,.6,2.6); }); return s; },
+  drop(u){ const d=[]; for(let k=0;k<=24;k++){ const t=k/24*Math.PI*2; const x=32+16*Math.sin(t)*(1-Math.cos(t))/2*1.6, y=34-22*Math.cos(t)*.95; d.push([+x.toFixed(2),+y.toFixed(2)]); }
+    return `<path d="M32 8 C40 22 50 32 50 42 A18 18 0 0 1 14 42 C14 32 24 22 32 8 Z" fill="url(#h${u})"/><path d="M32 8 C40 22 50 32 50 42 A18 18 0 0 1 14 42 C14 32 24 22 32 8 Z" fill="none" stroke="currentColor" stroke-width="2.2"/>`+taper(22,40,24,48,1.6,.4); },
+  ore(u){ const g=[[32,6],[52,22],[46,50],[18,50],[12,22]]; return `<polygon points="${P([[32,6],[52,22],[46,50],[32,30]])}" fill="url(#d${u})"/><polygon points="${P([[12,22],[32,30],[18,50]])}" fill="url(#h${u})"/>`+engr(g,{thick:2.8})+taper(32,6,32,30,.4,1)+taper(12,22,32,30,.4,1)+taper(52,22,32,30,.4,1.4)+taper(32,30,18,50,.4,1)+taper(32,30,46,50,.4,1.4); }
+};
+let _mid=0;
+function mini(key,color,size){ const u="m"+(++_mid);
+  const pat=(id,sp,w,rot)=>`<pattern id="${id}${u}" width="${sp}" height="${sp}" patternUnits="userSpaceOnUse" patternTransform="rotate(${rot})"><line x1="0" y1="0" x2="0" y2="${sp}" stroke="${color}" stroke-width="${w}"/></pattern>`;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true" style="color:${color}"><defs>${pat("h",2.8,.55,45)}${pat("d",1.7,.7,45)}</defs><g fill="${color}">${MINI[key](u)}</g></svg>`; }
+
+/* ---------- Flip-card data ---------- */
+const DIMCARD = [
+  {ic:"doc", def:"用供應商行為準則告訴供應商要遵守哪些勞工、環境與反貪腐標準，並寫進合約、要求向上游傳遞。"},
+  {ic:"risk", def:"先盤點供應鏈有誰、在哪裡，再依國家、產業、採購金額找出風險最高的優先處理，而且看到一階以外。"},
+  {ic:"people", def:"除了自評與稽核，更要協助供應商改善，例如培訓、輔導、分擔成本，淘汰只當最後手段。"},
+  {ic:"hall", def:"採購的價格與交期目標不能和永續目標互相衝突，董事會與採購部門要一起負責。"},
+  {ic:"lens", def:"訂出可量化的目標並逐年追蹤，原料來源可以追溯，成果公開揭露。"}
+];
+const STD = [
+  {ic:"globe", n:"UN Global Compact", z:"聯合國全球盟約", d:"十項原則涵蓋人權、勞工、環境與反貪腐，本平台五個面向主要依其《供應鏈可持續性實用指南》。", w:"中鋼通過 ISO 37001 反賄賂驗證，對應第 10 項原則。"},
+  {ic:"shield", n:"SA8000", z:"社會責任國際標準", d:"以童工、強迫勞動、工時、工資等九大要素檢驗工作場所的勞動條件，並要求管理供應商。", w:"宏碁的供應商稽核接受 SA8000 證書。"},
+  {ic:"book", n:"ISO 26000", z:"社會責任指引", d:"提出組織治理、人權、勞動實務、環境、公平營運、消費者、社區七大核心主題，屬指引而非驗證標準。", w:"本平台評分架構的參考依據之一。"},
+  {ic:"chain", n:"RBA", z:"責任商業聯盟", d:"電子業的共同行為準則，搭配第三方有效性稽核（VAP），讓供應商不必重複受檢。", w:"台積電準則以 RBA 為藍本；宏碁是 RBA 會員。"},
+  {ic:"drop", n:"ZDHC", z:"有害化學物質零排放", d:"紡織與鞋業的化學品管理倡議，制定生產限用物質清單（MRSL）與廢水標準。", w:"儒鴻大園與越南織布廠的 ZDHC 化學品比例逾 90%。"},
+  {ic:"ore", n:"RMAP", z:"負責任礦產保證流程", d:"針對錫、鉭、鎢、金等礦產的冶煉廠稽核，避免採購來自衝突地區的礦產。", w:"台積電原物料 100% 符合；宏碁 219 家冶煉廠 100% 符合或參與。"}
+];
+const STATS = [
+  [{n:"220",u:"場",t:"高風險供應商稽核",d:"其中 70 場由 RBA 第三方執行，重大缺失改善率 100%。",k:2},{n:"4,194",u:"名",t:"移工專題稽核",d:"2024 年首次針對移工與 401 名女性員工做專題稽核。",k:2},{n:"112",u:"家",t:"高風險供應商",d:"識別後完成改善計畫追蹤；另有 165 項多元貨源方案。",k:1}],
+  [{n:"971",u:"家次",t:"二階工廠稽核",d:"2024 年對二階工廠的稽核；三階也有 665 家次。",k:1},{n:"219",u:"家",t:"3TG 冶煉廠",d:"100% 符合或參與 RMAP，已連續 13 年發布負責任礦產報告。",k:4},{n:"1,180",u:"家次",t:"一階累計稽核",d:"自 2008 年起的一階供應商累計稽核家次。",k:2}],
+  [{n:"114",u:"家",t:"重要供應商",d:"依採購金額、交易必要性與 ESG 風險鑑別，其中 4 家為非一階。",k:1},{n:"155",u:"次",t:"食品供應商稽核",d:"對 50 家自有食品類供應商的稽核，合格率 100%。",k:2},{n:"102",u:"/110",t:"ESG 評估完成",d:"2025 年目標 110 家，實際 102 家，自評未達並公開揭露。",k:4}],
+  [{n:"90",u:"%+",t:"ZDHC 化學品比例",d:"大園與越南織布廠採用符合 ZDHC MRSL 的化學品比例。",k:2},{n:"91.97",u:"%",t:"台灣在地採購",d:"越南廠只有 44.71%，海外據點的在地化仍有空間。",k:4},{n:"24",u:"家",t:"關鍵供應商稽核",d:"2023 年稽核家數，6 件優先缺失全數改善。",k:2}],
+  [{n:"2,550",u:"家+",t:"簽署行為準則",d:"2023 年簽署家數，目標 2025 年 3,000 家、2030 年 3,500 家。",k:0},{n:"30,000",u:"小時+",t:"承攬商培訓",d:"每年的基本與技術培訓時數，工安佳者最高可得 2% 獎勵金。",k:2},{n:"32",u:"家",t:"碳管理輔導",d:"碳管理輔導團已輔導的下游業者家數。",k:2}]
+];
+function flipCard(front, back, cls){ return `<div class="flip ${cls||""}" tabindex="0" role="button" aria-pressed="false"><div class="fin"><div class="ff">${front}<span class="fhint">點擊翻面 ↻</span></div><div class="fb">${back}<span class="fhint">再點一次翻回 ↺</span></div></div></div>`; }
+function renderDimCards(){
+  $("dimcards").innerHTML = DIMS.map((d,k)=>{ const sc=PRESETS.map(p=>({c:p.company,v:p.scores[k]})).sort((a,b)=>b.v-a.v);
+    return flipCard(`<div class="fic">${mini(DIMCARD[k].ic,"var(--brass)",54)}</div><span class="dnum">${String(k+1).padStart(2,"0")}</span><h4>${d.name}</h4><p class="fsrc">${d.src}</p>`,
+      `<h4>${d.name}</h4><p>${DIMCARD[k].def}</p><div class="fmeta"><span>五家平均 <b>${BENCH[k]}</b></span><span>最高 <b>${esc(sc[0].c)} ${sc[0].v}</b></span><span>最低 <b>${esc(sc[4].c)} ${sc[4].v}</b></span></div>`); }).join("");
+}
+function renderStdCards(){
+  $("stdcards").innerHTML = STD.map(s0=>flipCard(`<div class="fic">${mini(s0.ic,"var(--brass)",58)}</div><h4 class="en">${s0.n}</h4><p class="fsrc">${s0.z}</p>`,
+    `<h4 class="en">${s0.n}</h4><p>${s0.d}</p><p class="fwho"><b>五家中的應用</b>${s0.w}</p>`)).join("");
+}
+function statCards(i){ const p=PRESETS[i];
+  return `<div class="stats2">${STATS[i].map(st=>flipCard(`<div class="sicon">${mini(DIMCARD[st.k].ic,p.hue,34)}</div><div class="snum"><b data-count="${st.n}">${st.n}</b><small>${st.u}</small></div><p class="stt">${st.t}</p>`,
+    `<p class="stt">${st.t}</p><p>${st.d}</p><button type="button" class="ghost sgo" data-hgo="${i}" data-hk="${st.k}">看「${SHORT[st.k]}」面向 →</button>`,"sflip")).join("")}</div>`; }
+function countUp(root){ if(reduced()) return; (root||document).querySelectorAll("[data-count]").forEach(el=>{ const raw=el.dataset.count, target=parseFloat(raw.replace(/,/g,"")), dec=(raw.split(".")[1]||"").length, comma=raw.includes(","); const t0=performance.now(), dur=1200;
+  const step=now=>{ const t=Math.min(1,(now-t0)/dur), v=target*(1-Math.pow(1-t,3)); let s=v.toFixed(dec); if(comma) s=Number(s).toLocaleString("en-US",{minimumFractionDigits:dec,maximumFractionDigits:dec}); el.textContent=s; if(t<1) requestAnimationFrame(step); else el.textContent=raw; }; requestAnimationFrame(step); }); }
+function toggleFlip(f){ if(!f) return; f.classList.toggle("on"); f.setAttribute("aria-pressed", String(f.classList.contains("on"))); }
+document.addEventListener("click",e=>{ if(e.target.closest(".sgo")) return; const f=e.target.closest(".flip"); if(f) toggleFlip(f); });
+document.addEventListener("keydown",e=>{ const f=e.target.closest && e.target.closest(".flip"); if(f && e.target===f && (e.key==="Enter"||e.key===" ")){ e.preventDefault(); toggleFlip(f); } });
+
+/* ---------- Interactive heatmap ---------- */
+let heatSort={k:5,dir:-1}, heatMode="score";
+const valOf=(p,k)=> k===5 ? p.score : p.scores[k];
+const benchOf=k=> k===5 ? avg(PRESETS.map(p=>p.score)) : BENCH[k];
+function rankOf(i,k){ const v=valOf(PRESETS[i],k); return 1+PRESETS.filter(p=>valOf(p,k)>v).length; }
+function renderHeat(){
+  const ordered = PRESETS.map((_,i)=>i).sort((a,b)=>{ const d=valOf(PRESETS[a],heatSort.k)-valOf(PRESETS[b],heatSort.k); return heatSort.dir<0 ? -d : d; });
+  const head = [...DIMS.map((d,k)=>({k,lg:`${k+1}. ${d.name}`,sm:SHORT[k]})),{k:5,lg:"整體",sm:"整體"}];
+  const cell=(i,k)=>{ const p=PRESETS[i], v=valOf(p,k), b=benchOf(k), d=v-b, up=d>=0;
+    const main = heatMode==="score" ? v : heatMode==="diff" ? (d>0?"+":"")+d : "第 "+rankOf(i,k);
+    const bg = heatMode==="diff" ? `color-mix(in srgb, ${up?"var(--good)":"var(--bad)"} ${Math.min(55,8+Math.abs(d)*2.2)}%, var(--surface))` : heatColor(v);
+    return `<td class="c${k===5?" tot":""}" style="background:${bg}"><button type="button" class="hc" data-hi="${i}" data-hk="${k}" aria-label="${esc(p.company)} ${k===5?"整體":DIMS[k].name} ${v} 分">${main}<i class="dm">${up?"◆":"◇"}</i></button></td>`; };
+  $("heat").innerHTML = `<thead><tr><th></th>${head.map(h=>`<th><button type="button" class="hs${heatSort.k===h.k?" on":""}" data-hs="${h.k}" aria-label="依${h.lg}排序" title="${h.lg}"><span class="lg">${h.lg}</span><span class="sm">${h.sm}</span><span class="ar">${heatSort.k===h.k?(heatSort.dir<0?"▼":"▲"):"↕"}</span></button></th>`).join("")}</tr></thead><tbody>${
+    ordered.map(i=>`<tr data-row="${i}"><td class="n"><button class="ghost" data-preset="${i}" style="padding:2px 10px;border-color:transparent">${esc(PRESETS[i].company)}</button></td>${[0,1,2,3,4,5].map(k=>cell(i,k)).join("")}</tr>`).join("")
+  }<tr class="avgrow"><td class="n hint" style="padding-left:14px">五家平均</td>${[0,1,2,3,4,5].map(k=>`<td class="c" style="background:var(--paper)"><span class="hcv">${benchOf(k)}</span></td>`).join("")}</tr></tbody>`;
+}
+function heatInfo(ik){
+  const box=$("heatInfo"); if(!box) return;
+  if(!ik){ const lows=[]; PRESETS.forEach((p,i)=>p.scores.forEach((v,k)=>lows.push({i,k,v}))); lows.sort((a,b)=>a.v-b.v);
+    const hi=[]; PRESETS.forEach((p,i)=>p.scores.forEach((v,k)=>hi.push({i,k,v}))); hi.sort((a,b)=>b.v-a.v);
+    box.innerHTML=`<div class="hi-k">快速觀察</div>
+      <p class="hi-t">五家平均最弱的是<b>${DIMS[BENCH.indexOf(Math.min(...BENCH))].name}</b>（${Math.min(...BENCH)} 分），最強的是<b>${DIMS[BENCH.indexOf(Math.max(...BENCH))].name}</b>（${Math.max(...BENCH)} 分）。</p>
+      <ul class="hi-l"><li>最高分：${esc(PRESETS[hi[0].i].company)}・${SHORT[hi[0].k]} <b>${hi[0].v}</b></li><li>最低分：${esc(PRESETS[lows[0].i].company)}・${SHORT[lows[0].k]} <b>${lows[0].v}</b></li></ul>
+      <p class="hint" style="margin:8px 0 0">滑過表格中的任一格，這裡會顯示該格的說明。</p>`; return; }
+  const [i,k]=ik, p=PRESETS[i], v=valOf(p,k), b=benchOf(k), d=v-b;
+  box.innerHTML=`<div class="hi-k">${esc(p.company)}・${k===5?"整體":DIMS[k].name}</div>
+    <div class="hi-s">${scoreMark(v)}</div>
+    <p class="hi-d"><span class="${d>=0?"up":"dn"}">${d>=0?"◆ 高於":"◇ 低於"}五家平均 ${Math.abs(d)} 分</span>　五家第 ${rankOf(i,k)} 名</p>
+    <p class="hi-t">${esc(k===5?p.summary:p.notes[k])}</p>
+    ${k<5?`<button type="button" class="ghost hi-go" data-hgo="${i}" data-hk="${k}">看完整分析與小測驗 →</button>`:`<button type="button" class="ghost hi-go" data-preset="${i}">看${esc(p.company)}的完整分析 →</button>`}`;
+}
+function heatHL(i,k){ document.querySelectorAll("#heat td.c").forEach(td=>td.classList.remove("hl","dim")); if(i==null) return;
+  document.querySelectorAll("#heat tbody tr[data-row]").forEach(tr=>{ const ri=+tr.dataset.row; tr.querySelectorAll("td.c").forEach((td,kk)=>{ if(ri===i||kk===k) td.classList.add("hl"); else td.classList.add("dim"); }); }); }
+function jumpToDim(i,k){
+  if(i===activeIdx) drawPreset(i,false); else showPreset(i,false);
+  setTimeout(()=>{ const row=$("dive").querySelectorAll(".dimrow")[k]; if(!row) return; row.scrollIntoView({behavior:reduced()?"auto":"smooth",block:"center"});
+    row.classList.add("flash"); setTimeout(()=>row.classList.remove("flash"),1800);
+    const qt=row.querySelector(".quiz > button.qt"); }, i===activeIdx?30:400);
+}
+document.addEventListener("mouseover",e=>{ const c=e.target.closest(".hc"); if(c){ heatHL(+c.dataset.hi,+c.dataset.hk); heatInfo([+c.dataset.hi,+c.dataset.hk]); } });
+document.addEventListener("focusin",e=>{ const c=e.target.closest(".hc"); if(c){ heatHL(+c.dataset.hi,+c.dataset.hk); heatInfo([+c.dataset.hi,+c.dataset.hk]); } });
+document.addEventListener("mouseout",e=>{ if(e.target.closest("#heat") && !(e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest("#heat"))) heatHL(null); });
+document.addEventListener("click",e=>{
+  const c=e.target.closest(".hc"); if(c){ const i=+c.dataset.hi,k=+c.dataset.hk; if(matchMedia("(hover:none)").matches && !c.classList.contains("armed")){ document.querySelectorAll(".hc.armed").forEach(x=>x.classList.remove("armed")); c.classList.add("armed"); heatHL(i,k); heatInfo([i,k]); return; } if(k===5) showPreset(i,true); else jumpToDim(i,k); return; }
+  const g=e.target.closest("[data-hgo]"); if(g){ jumpToDim(+g.dataset.hgo,+g.dataset.hk); return; }
+  const hs=e.target.closest("[data-hs]"); if(hs){ const k=+hs.dataset.hs; heatSort = heatSort.k===k ? {k,dir:-heatSort.dir} : {k,dir:-1}; renderHeat(); return; }
+  const hm=e.target.closest("[data-hmode]"); if(hm){ heatMode=hm.dataset.hmode; document.querySelectorAll("[data-hmode]").forEach(b=>b.classList.toggle("on",b===hm)); renderHeat(); return; }
+});
+
+/* ---------- Overview ---------- */
+function renderCards(){
+  $("cards").innerHTML = PRESETS.map((p,i)=>`<button class="card" data-preset="${i}" aria-pressed="false" style="--hue:${p.hue}">
+    <span class="ic">${engraved(p.icon, p.hue, 48)}</span>
+    <span class="nm">${esc(p.company)}<small>${p.code}</small></span>
+    <span class="ind">${esc(p.industry)}</span>
+    <span class="sc">${p.score}<small>／100</small></span>
+    <span class="tag">${esc(p.tag)}</span>
+  </button>`).join("");
+  renderHeat(); heatInfo(null);
+  $("statAvg").textContent = avg(PRESETS.map(p=>p.score));
+}
+
+/* ---------- Interactive questions per dimension (answers from each company's notes) ---------- */
+const QUIZ = [
+ [ {q:"台積電的供應商行為準則以哪一套規範為藍本？",o:["RBA 責任商業聯盟行為準則","ISO 9001 品質管理","GRI 永續報導準則"],a:0,e:"2025 年 3 月更新的準則以 RBA 為藍本，並參照 OECD、聯合國工商業與人權指導原則與 ILO 公約。"},
+   {q:"2024 年台積電識別出多少家高風險供應商？",o:["32 家","112 家","425 家"],a:1,e:"112 家高風險供應商；425 家是 2025 年廢水方案初步篩選的家數。"},
+   {q:"2024 年 220 場高風險稽核中，有幾場由 RBA 第三方執行？",o:["20 場","70 場","150 場"],a:1,e:"70 場由 RBA 認證的第三方執行，其餘 150 場由台積電自行稽核。"},
+   {q:"台積電把哪兩項表現納入選商指標？",o:["人權評級與減碳績效","股價與營收成長","員工人數與資本額"],a:0,e:"讓永續表現實際影響採購決策，對應指南第 6 章的內部一致性。"},
+   {q:"台積電採購的原物料符合負責任礦產標準的比例是？",o:["60%","85%","100%"],a:2,e:"原物料 100% 符合負責任礦產標準，並單獨發行責任供應鏈報告。"} ],
+ [ {q:"宏碁的新進供應商要簽署什麼，才能成為正式供應商？",o:["RBA 行為準則符合性聲明","保密協議","價格承諾書"],a:0,e:"簽署符合性聲明是成為正式供應商的前提，條文也寫進採購合約。"},
+   {q:"2024 年宏碁對二階工廠稽核了多少家次？",o:["97 家次","971 家次","1,180 家次"],a:1,e:"二階 971 家次；1,180 家次是 2008 年以來一階供應商的累計稽核。"},
+   {q:"2024 年有幾家宏碁供應商的 RBA 總分低於 120 分？",o:["2 家","6 家","18 家"],a:1,e:"這 6 家經線上改善會議輔導後，都由第三方完成結案審查。"},
+   {q:"宏碁的供應商 CSR 評分卡會在哪裡提交給高階主管？",o:["季度業務審查會議","年度股東會","永續報告書附錄"],a:0,e:"放進季度業務審查，永續表現就直接影響商務關係。"},
+   {q:"2024 年宏碁識別出幾家 3TG 冶煉廠？",o:["91 家","219 家","1,180 家"],a:1,e:"219 家冶煉廠 100% 符合或參與 RMAP 認證。"} ],
+ [ {q:"2024 年統一超商合約中誠信與 CSR 條款的簽署率是？",o:["80%","95%","100%"],a:2,e:"198 件供應合約與 1,019 件採購合約的簽署率都是 100%。"},
+   {q:"統一超商以採購金額前多少比例，作為重要供應商的篩選條件之一？",o:["前 50%","前 80%","前 95%"],a:1,e:"另外也考量交易必要性、ESG 風險，以及國家、產業、產品別的風險。"},
+   {q:"2024 年統一超商對 50 家自有食品類供應商共稽核幾次？",o:["50 次","155 次","310 次"],a:1,e:"155 次稽核的合格率是 100%，這也是評分時被質疑稽核深度的原因。"},
+   {q:"統一超商供應商 ESG 計畫的最高決策單位是？",o:["董事會","品保部","加盟主大會"],a:0,e:"永續採購小組每季向高階主管報告，永續績效也連結高階主管薪酬。"},
+   {q:"2025 年重要供應商 ESG 評估的目標是 110 家，實際完成幾家？",o:["88 家","102 家","110 家"],a:1,e:"完成 102 家，公司自評「未達目標」並公開揭露。"} ],
+ [ {q:"儒鴻從哪一年起在委外合約附上供應商行為準則？",o:["2010 年","2017 年","2023 年"],a:1,e:"準則涵蓋反貪腐、勞工權益、健康安全與環境，2023 年簽署率 100%。"},
+   {q:"儒鴻把交易額前多少比例的一階供應商列為關鍵供應商？",o:["前 20%","前 50%","前 80%"],a:1,e:"分級以交易金額為主，尚未依人權或環境風險的嚴重度排序。"},
+   {q:"儒鴻優先採用符合哪一份清單的化學品？",o:["ZDHC MRSL","歐盟 RoHS","REACH SVHC"],a:0,e:"大園與越南織布廠的 ZDHC 化學品比例都超過 90%。"},
+   {q:"在公開資料中，儒鴻哪一方面的揭露最少？",o:["採購行為與永續目標的連動","化學品管理","移工招募"],a:0,e:"這也是「內部治理與商業一致性」只拿 30 分的原因。"},
+   {q:"儒鴻在台灣的在地採購比例約為多少？",o:["44.71%","62.56%","91.97%"],a:2,e:"台灣 91.97%，越南廠只有 44.71%；62.56% 是關鍵一階供應商完成 Higg FEM 的比例。"} ],
+ [ {q:"2023 年已有超過多少家供應商簽署中鋼的行為準則？",o:["550 家","2,550 家","3,500 家"],a:1,e:"超過 2,550 家；3,500 家是 2030 年的目標。"},
+   {q:"中鋼 2022 年試用了幾種新的原料？",o:["3 種","8 種","15 種"],a:1,e:"開發新料源可以分散單一來源的風險。"},
+   {q:"工安績效良好的承攬商，最高可以獲得多少獎勵金？",o:["2%","5%","10%"],a:0,e:"用金錢鼓勵供應商改善，在五家公司中相當少見。"},
+   {q:"中鋼的供應商管理與評鑑主要依循什麼？",o:["鋼品品質手冊","RBA 行為準則","SA8000 標準"],a:0,e:"以品質為主軸，ESG 如何影響採購份額的說明較少。"},
+   {q:"中鋼 2026 年通過了哪一項驗證？",o:["ISO 37001 反賄賂管理","ISO 14001 環境管理","SA8000 社會責任"],a:0,e:"對應 UN Global Compact 第 10 項反貪腐原則。"} ]
+];
+function quizHTML(i,k){ const z=QUIZ[i][k]; return `<div class="quiz" data-qi="${i}" data-qk="${k}"><button type="button" class="qt" aria-expanded="false">考考你</button><div class="qbody" hidden><p class="qq2">${esc(z.q)}</p><div class="opts">${z.o.map((o,j)=>`<button type="button" data-opt="${j}">${esc(o)}</button>`).join("")}</div></div></div>`; }
+document.addEventListener("click", e=>{
+  const t=e.target.closest(".quiz > button.qt");
+  if(t){ const b=t.nextElementSibling; const open=b.hidden; b.hidden=!open; t.setAttribute("aria-expanded",String(open)); t.textContent=open?"收起問題":"考考你"; return; }
+  const o=e.target.closest(".quiz .opts button"); if(!o) return;
+  const qz=o.closest(".quiz"), z=QUIZ[+qz.dataset.qi][+qz.dataset.qk], j=+o.dataset.opt;
+  qz.querySelectorAll(".opts button").forEach((b,n)=>{ b.classList.remove("right","wrong"); if(n===z.a) b.classList.add("right"); });
+  if(j!==z.a) o.classList.add("wrong");
+  let ex=qz.querySelector(".ex"); if(!ex){ ex=document.createElement("p"); ex.className="ex"; qz.querySelector(".qbody").appendChild(ex); }
+  ex.innerHTML=`<b>${j===z.a?"答對了。":"正確答案是「"+esc(z.o[z.a])+"」。"}</b>${esc(z.e)}`;
+});
+
+/* ---------- Deep dive ---------- */
+let activeIdx = 0;
+function markActive(){ document.querySelectorAll("[data-preset]").forEach(b=>b.setAttribute("aria-pressed", String(+b.dataset.preset===activeIdx))); }
+function radarFor(i){
+  const p=PRESETS[i];
+  const layers=[{vals:p.scores, stroke:p.hue, fill:p.hue, fo:.22, width:2.4, labels:true},{vals:BENCH, stroke:"var(--muted)", dash:"5 4", width:1.5}];
+  return radar(layers)+`<div class="legend"><span><i class="sw cur" style="--hue:${p.hue}"></i>${esc(p.company)}</span><span><i class="sw avg"></i>五家平均</span></div>`;
+}
+function jumpToScores(i){
+  if(i===activeIdx) drawPreset(i,false); else showPreset(i,false);
+  const go=()=>{ const t=$("dive").querySelector(".dimrows"); if(t) t.scrollIntoView({behavior:reduced()?"auto":"smooth",block:"start"}); };
+  setTimeout(go, i===activeIdx?30:400);
+}
+document.addEventListener("keydown",e=>{ const hj=e.target.closest && e.target.closest("[data-jump]"); if(hj && (e.key==="Enter"||e.key===" ")){ e.preventDefault(); jumpToScores(+hj.dataset.jump); } });
+function showPreset(i, scroll){
+  const dv=$("dive");
+  if(dv.innerHTML && i!==activeIdx && !matchMedia("(prefers-reduced-motion: reduce)").matches){
+    dv.classList.add("out"); setTimeout(()=>{ dv.classList.remove("out"); drawPreset(i, scroll); },350); return;
+  }
+  drawPreset(i, scroll);
+}
+function drawPreset(i, scroll){
+  activeIdx=i; markActive();
+  const p=PRESETS[i];
+  $("dive").style.setProperty("--hue", p.hue);
+  $("dive").innerHTML = `<div>
+    <div class="divehead"><span class="ic">${engraved(p.icon, p.hue, 64)}</span>
+      <div><h3>${esc(p.company)}<span class="hint" style="font-family:var(--body);font-size:14px;margin-left:8px">${p.code}・${esc(p.industry)}</span></h3>
+      <div class="row"><span class="big" style="--hue:${p.hue}">${p.score}</span><span class="hint" style="margin:0">／100　整體完整度</span>${scoreChip(p.score)}</div></div></div>
+    <p style="margin:8px 0 0">${esc(p.summary)}</p>
+    <div class="subhead" style="margin-top:14px"><h3>關鍵數字</h3><p class="hint">點卡片看數字背後的意思</p></div>
+    ${statCards(i)}
+    <div class="myview"><div class="who"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="vertical-align:-2px;margin-right:4px"><path d="M12 3l1.8 4.6L18 9l-4.2 1.4L12 15l-1.8-4.6L6 9l4.2-1.4z"/><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg>AI 觀察與建議</div><p>${esc(p.view)}</p></div>
+    <div class="dimrows">${DIMS.map((d,k)=>`<div class="dimrow ${ratingOf(p.scores[k])}">
+      <div class="top"><h4>${DIMICONS[k]}<span class="dnum">${String(k+1).padStart(2,"0")}</span>${d.name}</h4>${scoreMark(p.scores[k])}</div>
+      <div class="src">${d.src}</div>
+      ${gauge(p.scores[k])}
+      <p>${esc(p.notes[k])}</p>
+      ${quizHTML(i,k)}</div>`).join("")}</div>
+    <div class="twocol" style="margin-top:14px">
+      <div class="panel"><h4 style="color:var(--good)">做得好的地方</h4><ul>${p.strengths.map(s=>`<li>${esc(s)}</li>`).join("")}</ul></div>
+      <div class="panel"><h4 style="color:var(--bad)">還有缺口的地方</h4><ul>${p.gaps.map(s=>`<li>${esc(s)}</li>`).join("")}</ul></div>
+    </div>
+    <div class="panel cbox" style="margin-top:14px">
+      <h4 style="margin:0;font-family:var(--display);font-size:17px">對${esc(p.company)}的分析有什麼看法？</h4>
+      <p class="hint" style="margin:2px 0 10px">同意、不同意或想補充資料，都可以在這裡留言。</p>
+      <form id="cForm" class="cform">
+        <div class="cgrid"><input type="text" id="cNick" maxlength="20" placeholder="怎麼稱呼你" aria-label="怎麼稱呼你"><textarea id="cMsg" rows="3" maxlength="600" placeholder="寫下你的想法" aria-label="你的想法"></textarea></div>
+        <div class="row" style="margin-top:8px"><button type="submit" id="cSend">送出留言</button><button type="button" class="ghost" id="cCopy">複製留言</button><span class="status" id="cStatus" role="status"></span></div>
+      </form>
+      <div class="msgs" id="coMsgs" style="margin-top:12px"></div>
+    </div>
+  </div>
+  <aside class="side">
+    <div class="panel radarbox" id="radarBox">${radarFor(i)}</div>
+    <div class="panel">
+      <h4 style="margin:0 0 6px;font-family:var(--display);font-size:16px">討論問題</h4>
+      <div class="debate">${p.qs.map((q,k)=>`<div class="q"><span class="qn">${k+1}</span><div><p>${esc(q)}</p><button type="button" class="ghost" data-ask="${esc(p.company)}｜${esc(q)}">回應這個問題</button></div></div>`).join("")}</div>
+    </div>
+  </aside>`;
+  renderCoMsgs();
+  const dv=$("dive"); dv.classList.remove("swap"); void dv.offsetWidth; dv.classList.add("swap");
+  reveal(dv); countUp(dv);
+  if(scroll) $("dive-sec").scrollIntoView({behavior:"smooth",block:"start"});
+}
+/* ---------- Shared data ---------- */
+/* ===== 留言設定：把 Google 表單的「預先填入連結」和回應試算表的連結貼在下面兩個引號中 ===== */
+const GFORM = {
+  prefill: "https://docs.google.com/forms/d/e/1FAIpQLScRhsg863V0qICN1ffG5bzSGIN61zaYgP-nmtrkmcNg4l_3cQ/viewform?usp=pp_url&entry.1120989772=NICK&entry.471226273=TOPIC&entry.1684341215=TEXT&entry.1576836946=TIME",   // 例：https://docs.google.com/forms/d/e/xxxx/viewform?usp=pp_url&entry.111=NICK&entry.222=TOPIC&entry.333=TEXT&entry.444=TIME
+  sheet:   "https://docs.google.com/spreadsheets/d/10kBAY_YZxdlGLMa3PWSrKULz8aFZ9M9aSHoHKnDwYCM/edit?resourcekey=&gid=389456049#gid=389456049"    // 例：https://docs.google.com/spreadsheets/d/xxxx/edit?usp=sharing
+};
+/* ===================================================================================== */
+let db=null, me=null, msgsCache=[], sharedMsgs=[], gfOK=false;
+const GF = (()=>{ try{
+  if(!GFORM.prefill || !GFORM.sheet) return null;
+  const u=new URL(GFORM.prefill), map={};
+  u.searchParams.forEach((v,k)=>{ if(k.startsWith("entry.")) map[v.trim().toUpperCase()]=k; });
+  if(!map.NICK || !map.TOPIC || !map.TEXT) return null;
+  const action=u.origin+u.pathname.replace(/\/viewform.*$/,"/formResponse");
+  const id=(GFORM.sheet.match(/\/spreadsheets\/d\/([\w-]+)/)||[])[1]; if(!id) return null;
+  const gid=(GFORM.sheet.match(/[#&?]gid=(\d+)/)||[])[1];
+  const csv=`https://docs.google.com/spreadsheets/d/${id}/gviz/tq?tqx=out:csv${gid?"&gid="+gid:""}`;
+  return {action, map, csv};
+}catch(e){ return null; } })();
+function parseCSV(t){
+  const rows=[]; let row=[], f="", q=false;
+  for(let i=0;i<t.length;i++){ const c=t[i];
+    if(q){ if(c==='"'){ if(t[i+1]==='"'){ f+='"'; i++; } else q=false; } else f+=c; }
+    else if(c==='"') q=true; else if(c===","){ row.push(f); f=""; }
+    else if(c==="\n"||c==="\r"){ if(c==="\r"&&t[i+1]==="\n") i++; row.push(f); rows.push(row); row=[]; f=""; }
+    else f+=c; }
+  if(f!==""||row.length){ row.push(f); rows.push(row); }
+  return rows;
+}
+function gfPending(){ try{ return JSON.parse(localStorage.getItem("scm-gf-pending")||"[]"); }catch(e){ return []; } }
+function gfSavePending(a){ try{ localStorage.setItem("scm-gf-pending", JSON.stringify(a.slice(-20))); }catch(e){} }
+async function gfLoad(){
+  const r=await fetch(GF.csv+"&_="+Date.now(),{cache:"no-store"}); if(!r.ok) throw new Error(r.status);
+  const rows=parseCSV(await r.text()); if(!rows.length) return;
+  const h=rows[0].map(x=>x.trim()), col=k=>h.findIndex(x=>x.includes(k));
+  let ci={nick:col("暱稱"), topic:col("主題"), text:col("留言"), time:h.findIndex(x=>x==="時間")};
+  if(ci.text<0){ ci={nick:1,topic:2,text:3,time:4}; }
+  const list=[];
+  rows.slice(1).forEach((c,i)=>{ const text=(c[ci.text]||"").trim(); if(!text) return;
+    const at=Number(String(c[ci.time]||"").replace(/,/g,"")) || (Date.parse(c[0])||0) || i;
+    list.push({nick:(c[ci.nick]||"").trim()||"匿名", topic:(c[ci.topic]||"").trim()||"整體分析", text, at}); });
+  const pend=gfPending().filter(p=>!list.some(m=>m.text===p.text && m.nick===p.nick) && Date.now()-p.at<36e5);
+  gfSavePending(pend);
+  sharedMsgs=list.concat(pend); mergeMsgs(); renderMsgs();
+}
+async function gfPost(entry){
+  const b=new URLSearchParams();
+  b.append(GF.map.NICK, entry.nick); b.append(GF.map.TOPIC, entry.topic); b.append(GF.map.TEXT, entry.text);
+  if(GF.map.TIME) b.append(GF.map.TIME, String(entry.at));
+  await fetch(GF.action,{method:"POST", mode:"no-cors", body:b});
+  const p=gfPending(); p.push(entry); gfSavePending(p);
+  sharedMsgs=sharedMsgs.concat([entry]); mergeMsgs(); renderMsgs();
+  setTimeout(()=>gfLoad().catch(()=>{}),4000);
+}
+function localMsgs(){ try{ return JSON.parse(localStorage.getItem("scm-notes-local")||"[]"); }catch(e){ return []; } }
+function saveLocalMsgs(a){ try{ localStorage.setItem("scm-notes-local", JSON.stringify(a.slice(-50))); }catch(e){} }
+function mergeMsgs(){ msgsCache = sharedMsgs.concat(localMsgs().map(m=>Object.assign({},m,{local:true}))); }
+function fmtTime(ts){ try{ const d=new Date(ts); return d.toLocaleString("zh-TW",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"}); }catch(e){ return ""; } }
+function msgEl(m, showTopic){
+  const el=document.createElement("div"); el.className="msg";
+  const meta=document.createElement("div"); meta.className="meta";
+  const b=document.createElement("b"); b.textContent=m.nick||"匿名"; meta.appendChild(b);
+  if(showTopic && m.topic){ const t=document.createElement("span"); t.className="badge"; t.textContent=m.topic; meta.appendChild(t); }
+  const tm=document.createElement("span"); tm.textContent=fmtTime(m.at); meta.appendChild(tm);
+  if(m.local){ const lb=document.createElement("span"); lb.className="badge"; lb.textContent="存在這台裝置"; meta.appendChild(lb); }
+  const p=document.createElement("p"); p.textContent=m.text||"";
+  el.appendChild(meta); el.appendChild(p); return el;
+}
+function renderCoMsgs(){
+  const box=$("coMsgs"); if(!box) return;
+  const co=PRESETS[activeIdx].company;
+  const list=msgsCache.filter(m=>m.topic===co).sort((a,b)=>(b.at||0)-(a.at||0));
+  box.innerHTML="";
+  if(!list.length){ const d=document.createElement("p"); d.className="hint"; d.style.margin="0"; d.textContent="目前還沒有人針對這家公司留言，歡迎留下第一則。"; box.appendChild(d); return; }
+  list.forEach(m=>box.appendChild(msgEl(m,false)));
+}
+const STARTERS=[
+  {t:"對某個分數有意見",d:"覺得哪家公司的哪個面向給太高或太低？說說你的理由。",topic:"整體分析",text:"我覺得＿＿＿的「＿＿＿」這個面向分數偏（高／低），因為"},
+  {t:"補充一份資料",d:"看過相關的論文、新聞或其他公司的作法，可以貼上來補充。",topic:"整體分析",text:"補充一份資料：＿＿＿（來源），重點是"},
+  {t:"回答上面的大問題",d:"從 Q1 到 Q3 挑一題，分享你的立場或實務經驗。",topic:"合格率 100%",text:"關於「稽核合格率年年 100%，是好消息還是警訊？」，我的看法是"}
+];
+function boardEmpty(){
+  return `<div class="bempty">
+    <div class="bhead"><div class="bvig">${vignette("pen")}</div>
+      <div><h4>目前還沒有留言</h4><p>不管同意或不同意這份分析，都很歡迎留下你的看法。可以從下面三個方向開始，點一下就會帶入留言框。</p></div></div>
+    <div class="starters">${STARTERS.map((s0,i)=>`<button type="button" class="starter" data-st="${i}"><span class="dnum">${String(i+1).padStart(2,"0")}</span><span><b>${esc(s0.t)}</b><small>${esc(s0.d)}</small></span></button>`).join("")}</div>
+    <p class="bnote">${(db||gfOK)?"留言會顯示在這裡，所有看這個網頁的人都看得到。":"留言會保存在你這台裝置的瀏覽器中；想讓作者也看到，可以按「複製留言」再傳給作者。"}</p>
+  </div>`;
+}
+document.addEventListener("click",e=>{ const b=e.target.closest(".starter"); if(!b) return; const st=STARTERS[+b.dataset.st]; fillTopics(st.topic); $("msg").value=st.text; $("msg").focus(); const L=$("msg").value.length; try{ $("msg").setSelectionRange(L,L); }catch(_){} });
+function renderMsgs(){
+  renderCoMsgs();
+  const box=$("msgs");
+  const all = msgsCache.slice().sort((a,b)=>(b.at||0)-(a.at||0));
+  $("msgCount").textContent = all.length? `${all.length} 則`:"";
+  if(!all.length){ box.innerHTML = boardEmpty(); return; }
+  box.innerHTML="";
+  all.forEach(m=>box.appendChild(msgEl(m,true)));
+}
+function fillTopics(sel){
+  const opts=["整體分析", ...BIGQ.map(b=>b.t), ...PRESETS.map(p=>p.company)];
+  $("topic").innerHTML = opts.map(o=>`<option>${esc(o)}</option>`).join("");
+  if(sel) { if(!opts.includes(sel)) $("topic").insertAdjacentHTML("afterbegin",`<option>${esc(sel)}</option>`); $("topic").value=sel; }
+}
+function boardStatus(s){ $("boardStatus").textContent=s; }
+async function initShared(){
+  mergeMsgs(); renderMsgs();
+  if(GF){ try{ await gfLoad(); gfOK=true; }catch(e){} }
+  if(gfOK){ setInterval(()=>{ if(!document.hidden) gfLoad().catch(()=>{}); },30000); return; }
+  try{
+    if(!(window.claude && typeof window.claude.use==="function")) { return; }
+    db = await window.claude.use("db");
+    const user = await window.claude.use("user");
+    if(user && user.id) me = await user.id();
+    if(!db){ renderMsgs(); return; }
+    const timer=setTimeout(()=>{ if(!msgsCache.length) renderMsgs(); },10000);
+    db.collection("notes").onSnapshot(snap=>{
+      clearTimeout(timer);
+      sharedMsgs = [];
+      snap.docs.forEach(d=>{ const v=d.data(); (v.msgs||[]).forEach(m=>sharedMsgs.push(m)); });
+      mergeMsgs(); renderMsgs();
+    }, err=>{ clearTimeout(timer); renderMsgs(); });
+  }catch(e){ renderMsgs(); }
+}
+async function postMsg(nick, topic, text){
+  const entry={nick:(nick||"").trim().slice(0,20)||"匿名", topic, text:text.slice(0,600), at:Date.now()};
+  const keepLocal=()=>{ const a=localMsgs(); a.push(entry); saveLocalMsgs(a); mergeMsgs(); renderMsgs(); return "local"; };
+  if(gfOK){ try{ await gfPost(entry); return "shared"; }catch(e){ return keepLocal(); } }
+  if(!db || !me) return keepLocal();
+  try{ await postShared(entry); return "shared"; }catch(e){ return keepLocal(); }
+}
+async function postShared(entry){
+  const ref=db.doc("notes/"+me);
+  const snap=await ref.get();
+  const old = snap.exists ? (snap.data().msgs||[]) : [];
+  const msgs = old.concat([entry]).slice(-30);
+  await ref.set({msgs});
+}
+async function sendMsg(e){
+  e.preventDefault();
+  const text=$("msg").value.trim(); if(!text){ boardStatus("請先寫下你的想法。"); return; }
+  $("send").disabled=true;
+  try{ const r=await postMsg($("nick").value, $("topic").value, text); $("msg").value=""; boardStatus(r==="shared"?"留言已送出，大家都看得到。":"留言已保存在這台裝置。想讓作者看到，可以按「複製留言」再傳給作者。"); }
+  catch(err){ boardStatus("送出失敗，請按「複製留言」後傳給作者。"); }
+  finally{ $("send").disabled=false; }
+}
+async function sendCo(e){
+  if(!e.target || e.target.id!=="cForm") return;
+  e.preventDefault();
+  const st=$("cStatus"), text=$("cMsg").value.trim(); if(!text){ st.textContent="請先寫下你的想法。"; return; }
+  $("cSend").disabled=true;
+  try{ const r=await postMsg($("cNick").value, PRESETS[activeIdx].company, text); $("cMsg").value=""; st.textContent=r==="shared"?"留言已送出。":"已保存在這台裝置，可按「複製留言」傳給作者。"; }
+  catch(err){ st.textContent="送出失敗，請按「複製留言」後傳給作者。"; }
+  finally{ if($("cSend")) $("cSend").disabled=false; }
+}
+document.addEventListener("submit", sendCo);
+document.addEventListener("click", e=>{
+  const hj=e.target.closest("[data-jump]"); if(hj){ jumpToScores(+hj.dataset.jump); return; }
+  const pb=e.target.closest("[data-preset]"); if(pb){ showPreset(+pb.dataset.preset, true); return; }
+  const ask=e.target.closest("[data-ask]"); if(ask){ const q=ask.dataset.ask.split("｜")[1]; $("cMsg").value=`關於「${q}」\n`; $("cMsg").scrollIntoView({behavior:"smooth",block:"center"}); $("cMsg").focus(); return; }
+  if(e.target.id==="cCopy"){ const t=`【${PRESETS[activeIdx].company}】${$("cNick").value.trim()||"匿名"}：${$("cMsg").value.trim()}`; navigator.clipboard.writeText(t).then(()=>{$("cStatus").textContent="已複製，可以直接貼給作者。";},()=>{$("cStatus").textContent="瀏覽器不允許複製，請手動選取文字。";}); return; }
+  const bq=e.target.closest("[data-bigq]"); if(bq){ const b=BIGQ[+bq.dataset.bigq]; fillTopics(b.t); $("msg").value=`關於「${b.q}」\n`; $("msg").focus(); return; }
+  const rm=e.target.closest("[data-rm]"); if(rm){ compare.splice(+rm.dataset.rm,1); saveCompare(); renderCompare(); }
+});
+$("msgForm").addEventListener("submit", sendMsg);
+$("copyMsg").addEventListener("click", async ()=>{
+  const t=`【${$("topic").value}】${$("nick").value.trim()||"匿名"}：${$("msg").value.trim()}`;
+  try{ await navigator.clipboard.writeText(t); boardStatus("已複製，可以直接貼給作者。"); }catch(e){ boardStatus("瀏覽器不允許複製，請手動選取文字。"); }
+});
+function renderBigQ(){ $("bigq").innerHTML = BIGQ.map((b,i)=>`<div class="qq"><span>Q${i+1}</span><p>${esc(b.q)}</p><button type="button" data-bigq="${i}">回應這個問題</button></div>`).join(""); }
+
+/* ---------- Analyzer ---------- */
+let current=null, compare=[];
+try{ compare = JSON.parse(localStorage.getItem("scm-compare-v2")||"[]"); }catch(e){ compare=[]; }
+function saveCompare(){ try{ localStorage.setItem("scm-compare-v2", JSON.stringify(compare)); }catch(e){} }
+function setStatus(s){ $("status").textContent=s; }
+function updateCount(){ $("count").textContent = $("text").value.length.toLocaleString()+" 字"; }
+$("text").addEventListener("input", updateCount);
+function currentScores(){
+  if(current.ai && Array.isArray(current.ai.dimensions) && current.ai.dimensions.length===5)
+    return current.ai.dimensions.map(d=>Math.max(0,Math.min(100,Math.round(+d.score||0))));
+  return current.rule.dims.map(d=>Math.round(d.ratio*100));
+}
+function renderTool(){
+  const out=$("toolOut");
+  if(!current){ out.innerHTML='<p class="hint" style="margin:0">分析後會在此顯示分數、雷達圖與報告中對應的原文段落。</p>'; return; }
+  const sc=currentScores(), total=avg(sc), ai=current.ai;
+  const listHTML = arr=>Array.isArray(arr)&&arr.length?`<ul>${arr.map(x=>`<li>${esc(String(x))}</li>`).join("")}</ul>`:'<p class="hint">無</p>';
+  out.innerHTML = `<div class="row" style="justify-content:space-between;align-items:flex-start">
+      <div><span class="badge">${ai?"Claude 深度判讀":"關鍵字比對"}</span><h3 style="margin:6px 0 0;font-size:22px">${esc(current.company||"未命名公司")}</h3>
+      <div class="row"><span class="big" style="font-size:40px">${total}</span><span class="hint" style="margin:0">／100</span>${scoreChip(total)}</div>
+      <p class="hint">${ai?esc(ai.summary||""):`依報告 ${current.text.length.toLocaleString()} 字，比對各面向的作法是否被提及。`}</p></div>
+      <div style="width:min(100%,360px)">${radar([{vals:sc, stroke:"var(--brass)", fill:"var(--brass)", fo:.22, width:2.4, labels:true},{vals:BENCH, stroke:"var(--muted)", dash:"5 4", width:1.5}])}<div class="legend"><span><i class="sw cur"></i>這家公司</span><span><i class="sw avg"></i>五家指定公司平均</span></div></div>
+    </div>
+    ${ai?`<div class="airesult"><div class="twocol"><div><h4>主要強項</h4>${listHTML(ai.strengths)}</div><div><h4>主要缺口</h4>${listHTML(ai.weaknesses)}</div></div><h4 style="margin-top:10px">改善建議</h4>${listHTML(ai.suggestions)}</div>`:""}
+    <div class="dimrows" style="margin-top:12px">${current.rule.dims.map((d,k)=>`<div class="dimrow ${ratingOf(sc[k])}">
+      <div class="top"><h4>${DIMICONS[k]}<span class="dnum">${String(k+1).padStart(2,"0")}</span>${d.name}</h4>${scoreMark(sc[k])}</div>
+      ${gauge(sc[k])}
+      ${ai&&ai.dimensions&&ai.dimensions[k]?`<p>${esc(ai.dimensions[k].assessment||"")}</p>`:""}
+      <ul class="ind">${d.inds.map(x=>`<li><span class="mk ${x.hit?'ok':'no'}">${x.hit?'✓':'✗'}</span><div>${x.n}${x.hit?` <span class="hint" style="display:inline">（${x.count} 處）</span>`:' <span class="hint" style="display:inline">報告中未見</span>'}${x.ev.map(e=>`<div class="ev">${e}</div>`).join("")}</div></li>`).join("")}</ul></div>`).join("")}</div>`;
+}
+function renderCompare(){
+  const cells = sc=>sc.map(s=>`<td>${scoreChip(s)}</td>`).join("");
+  $("cmp").innerHTML = `<thead><tr><th>公司</th><th>整體</th>${DIMS.map((d,i)=>`<th>${i+1}. ${d.name}</th>`).join("")}<th></th></tr></thead><tbody>${
+    PRESETS.map((p,ix)=>`<tr><td><button class="ghost" data-preset="${ix}" style="padding:2px 10px">${esc(p.company)}（${p.code}）</button></td><td><b>${p.score}</b></td>${cells(p.scores)}<td><span class="badge">指定公司</span></td></tr>`).join("")
+  }${
+    compare.map((c,ix)=>`<tr><td>${esc(c.company)} <span class="badge">${c.ai?"Claude":"關鍵字"}</span></td><td><b>${c.score}</b></td>${cells(c.scores)}<td><button class="ghost" data-rm="${ix}" aria-label="移除 ${esc(c.company)}">移除</button></td></tr>`).join("")
+  }</tbody>`;
+}
+function pushCompare(){
+  if(!current) return;
+  const name=current.company||"未命名公司", scores=currentScores();
+  const entry={company:name, score:avg(scores), scores, ai:!!current.ai};
+  const i=compare.findIndex(c=>c.company===name); if(i>=0) compare[i]=entry; else compare.push(entry);
+  saveCompare(); renderCompare();
+}
+/* ---------- Input handling ---------- */
+
+async function readPDF(file, progId, statusFn){
+  progId = progId||"prog"; statusFn = statusFn||setStatus;
+  if(!window.pdfjsLib) throw new Error("PDF 讀取元件沒有載入，請改用貼上文字。");
+  pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+  const buf = await file.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({data:buf}).promise;
+  const prog = $(progId), bar = prog.querySelector("i"); prog.style.display="block";
+  let out = "";
+  for(let p=1;p<=pdf.numPages;p++){
+    const page = await pdf.getPage(p);
+    const tc = await page.getTextContent();
+    out += tc.items.map(it=>it.str+(it.hasEOL?"\n":"")).join("") + "\n";
+    bar.style.width = (p/pdf.numPages*100)+"%";
+    statusFn(`讀取 PDF 第 ${p} / ${pdf.numPages} 頁`);
+  }
+  setTimeout(()=>prog.style.display="none",600);
+  return out.replace(/[ \t]{2,}/g," ");
+}
+async function handleFile(file){
+  if(!file) return;
+  try{
+    setStatus("讀取中…");
+    let txt = "";
+    if(/\.pdf$/i.test(file.name) || file.type==="application/pdf") txt = await readPDF(file);
+    else txt = await file.text();
+    if(txt.replace(/\s/g,"").length < 50){ setStatus("這份檔案讀不到文字，可能是掃描圖檔。請改為複製文字貼上。"); return; }
+    $("text").value = txt; updateCount();
+    if(!$("company").value) $("company").value = file.name.replace(/\.(pdf|txt)$/i,"");
+    setStatus(`已讀取「${file.name}」，共 ${txt.length.toLocaleString()} 字。`);
+    run();
+  }catch(e){ setStatus("讀取失敗："+(e.message||e)+" 請改為貼上文字。"); }
+}
+const drop = $("drop"), fileIn = $("file");
+drop.addEventListener("click", ()=>fileIn.click());
+drop.addEventListener("keydown", e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); fileIn.click(); } });
+fileIn.addEventListener("change", ()=>handleFile(fileIn.files[0]));
+["dragenter","dragover"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add("over");}));
+["dragleave","drop"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove("over");}));
+drop.addEventListener("drop", e=>handleFile(e.dataTransfer.files[0]));
+
+function run(){
+  const text = $("text").value.trim();
+  if(text.length < 30){ setStatus("文字太少，請貼上報告的供應鏈章節。"); return; }
+  current = {company:$("company").value.trim(), text, rule:analyze(text), ai:null};
+  renderTool(); pushCompare();
+  setStatus("分析完成。"+(sampleFn?"可再按「用 Claude 深度分析」取得判讀。":""));
+}
+$("run").addEventListener("click", run);
+$("clear").addEventListener("click", ()=>{ $("text").value=""; $("company").value=""; fileIn.value=""; updateCount(); current=null; renderTool(); setStatus(""); });
+$("reset").addEventListener("click", ()=>{ compare=[]; saveCompare(); renderCompare(); });
+$("copy").addEventListener("click", async ()=>{
+  const head = ["公司","整體",...DIMS.map(d=>d.name)].join("\t");
+  const rows = [...PRESETS.map(p=>({company:p.company+"（"+p.code+"）",score:p.score,scores:p.scores})), ...compare].map(c=>[c.company, c.score, ...c.scores].join("\t"));
+  try{ await navigator.clipboard.writeText([head,...rows].join("\n")); setStatus("已複製，可直接貼到 Word 或 Excel。"); }
+  catch(e){ setStatus("瀏覽器不允許複製，請手動選取表格。"); }
+});
+
+
+
+/* ---------- Claude deep analysis ---------- */
+let sampleFn = null;
+function pickRelevant(text, limit){
+  if(text.length<=limit) return text;
+  const all = DIMS.flatMap(d=>d.ind.map(indRegex));
+  const sents = sentences(text);
+  const keep = sents.filter(s=>all.some(re=>re.test(s)));
+  let out = keep.join("\n");
+  return out.length>limit ? out.slice(0,limit) : out;
+}
+async function runAI(){
+  if(!sampleFn) return;
+  if(!current){ run(); if(!current) return; }
+  const btn = $("ai"); btn.disabled = true;
+  setStatus("Claude 判讀中，約需一分鐘…");
+  const fw = DIMS.map((d,i)=>`${i+1}. ${d.name}（${d.src}）：檢視 ${d.ind.map(x=>x.n).join("、")}`).join("\n");
+  const prompt = `你是永續供應鏈管理課程的評審。請依下列五大面向，判讀這家企業永續報告書中供應鏈管理內容的完整度與深度。
+評估架構（依 UN Global Compact 與 BSR《供應鏈可持續性實用指南》、SA8000:2014、ISO 26000）：
+${fw}
+
+判讀原則：只依報告文字判斷，不可引用報告以外的資訊；區分「有制度」與「有成效數據」；特別留意是否只停留在合規稽核、是否延伸到一階以外、採購的價格與交期壓力是否與永續目標衝突（內部一致性）。
+每個面向給 0 到 100 的 score：75–100 為完整，40–74 為部分，0–39 為不足；rating 依 score 填「完整」「部分」「不足」。全部以繁體中文撰寫，語氣平實，每項 assessment 兩到三句。
+
+公司：${current.company||"未命名公司"}
+報告文字：
+"""
+${pickRelevant(current.text, 45000)}
+"""
+
+只回傳 JSON，格式如下：
+{"summary":"兩到三句整體評語","dimensions":[{"name":"面向名稱","score":0,"rating":"完整|部分|不足","assessment":"判讀","gaps":["缺口"]}],"strengths":["強項"],"weaknesses":["缺口"],"suggestions":["具體改善建議"]}
+dimensions 必須依序列出五個面向。`;
+  try{
+    const res = await sampleFn.json(prompt, {modelTier:"default"});
+    if(!res || !Array.isArray(res.dimensions)) throw {message:"回傳格式不完整"};
+    current.ai = res; renderTool(); pushCompare();
+    setStatus("Claude 判讀完成，分數與雷達圖已改用 Claude 的評分。");
+  }catch(e){
+    if(e && e.code==="not_granted"){ setStatus("未取得使用 Claude 的同意，仍可使用關鍵字分析。"); }
+    else if(e && e.code==="rate_limited"){ setStatus("使用次數暫時達上限，請稍後再試。"); }
+    else setStatus("Claude 判讀失敗："+((e&&e.message)||"未知錯誤")+"。關鍵字分析結果仍可使用。");
+  }finally{ btn.disabled = false; }
+}
+$("ai").addEventListener("click", runAI);
+(async ()=>{
+  try{
+    if(window.claude && typeof window.claude.use==="function"){
+      const s = await window.claude.use("sample");
+      if(s){ sampleFn = s; $("ai").classList.remove("hidden"); }
+    }
+  }catch(e){}
+})();
+
+
+
+
+/* ---------- AI suggestions from uploaded material ---------- */
+function advStatus(t){ $("advStatus").textContent=t; }
+async function advFile(file){
+  if(!file) return;
+  try{
+    advStatus("讀取中…");
+    let txt = (/\.pdf$/i.test(file.name)||file.type==="application/pdf") ? await readPDF(file,"advProg",advStatus) : await file.text();
+    if(txt.replace(/\s/g,"").length<50){ advStatus("這份檔案讀不到文字，可能是掃描圖檔。請改為貼上內容。"); return; }
+    $("advText").value = txt;
+    if(!$("advTitle").value) $("advTitle").value = file.name.replace(/\.(pdf|txt)$/i,"");
+    advStatus(`已讀取「${file.name}」，共 ${txt.length.toLocaleString()} 字。`);
+  }catch(e){ advStatus("讀取失敗，請改為貼上內容。"); }
+}
+(function(){
+  const d=$("advDrop"), f=$("advFile");
+  d.addEventListener("click",()=>f.click());
+  d.addEventListener("keydown",e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); f.click(); } });
+  f.addEventListener("change",()=>advFile(f.files[0]));
+  ["dragenter","dragover"].forEach(ev=>d.addEventListener(ev,e=>{e.preventDefault();d.classList.add("over");}));
+  ["dragleave","drop"].forEach(ev=>d.addEventListener(ev,e=>{e.preventDefault();d.classList.remove("over");}));
+  d.addEventListener("drop",e=>advFile(e.dataTransfer.files[0]));
+})();
+$("advClear").addEventListener("click",()=>{ ["advTitle","advText","advAsk"].forEach(id=>$(id).value=""); $("advFile").value=""; advStatus(""); advPlaceholder(); });
+const ADV_EX=["這篇文獻的觀點，能不能用來調整五個面向的評分權重？","如果把這家公司加入比較，它大概會落在哪個位置？","這份資料對哪一家公司的分析最有挑戰？","這份報告提到的作法，哪些值得五家公司參考？"];
+function advPlaceholder(){
+  const items=[["資料重點","用三到四句話整理這份文獻或報告在說什麼，和供應鏈管理有沒有關係。"],
+               ["回答你的問題","針對你在左邊輸入的問題直接回答；沒有提問就略過。"],
+               ["和五家公司的關聯","逐家說明這份資料對台積電、宏碁、統一超商、儒鴻、中鋼的分析是補充還是挑戰。"],
+               ["評分架構與延伸方向","建議五個面向或權重可以怎麼調整，以及還值得查證、研究的方向。"]];
+  $("advOut").innerHTML=`<div class="advph">
+    <div class="eyebrow" style="margin-bottom:4px">AI 會回覆你四個部分</div>
+    <div class="advgrid">${items.map((it,k)=>`<div class="advitem"><span class="dnum">${String(k+1).padStart(2,"0")}</span><div><h4>${it[0]}</h4><p>${it[1]}</p></div></div>`).join("")}</div>
+    <div class="advtry"><h4>不知道問什麼？點一下帶入問題</h4><div class="chips">${ADV_EX.map((q,i)=>`<button type="button" class="askchip" data-ex="${i}">${esc(q)}</button>`).join("")}</div></div>
+    <ol class="advsteps"><li><b>上傳或貼上</b>論文、報告、新聞或公司資料</li><li><b>寫下問題</b>可不填</li><li><b>按「請 AI 給建議」</b>約一分鐘後顯示在這裡</li></ol>
+  </div>`;
+}
+document.addEventListener("click",e=>{ const c=e.target.closest(".askchip"); if(!c) return; $("advAsk").value=ADV_EX[+c.dataset.ex]; $("advAsk").focus(); advStatus("已帶入問題，上傳資料後按「請 AI 給建議」。"); });
+/* Local suggestion engine: works anywhere, no AI needed */
+const THEMES=[
+  {re:/生活工資|living wage|最低工資|工資/i, t:"生活工資", s:"可在「互動與能力」或「治理與一致」加入「供應商是否支付生活工資」的指標"},
+  {re:/申訴|grievance|舉報|吹哨/i, t:"申訴機制", s:"可把「申訴管道是否實際被使用、如何處理」列為獨立指標"},
+  {re:/生物多樣性|biodiversity|森林|毀林|deforestation/i, t:"生物多樣性", s:"原物料產業（如中鋼、統一超商）可增加生物多樣性與毀林風險的檢核"},
+  {re:/循環|回收|再生|circular|recycl/i, t:"循環經濟", s:"可在「目標與揭露」加入再生料或回收比例的指標"},
+  {re:/區塊鏈|blockchain|數位|追蹤系統|平台|digital/i, t:"數位追溯", s:"可評估企業是否使用數位工具追溯原料，納入「目標與揭露」"},
+  {re:/碳|溫室氣體|範疇三|scope 3|淨零|net.?zero/i, t:"供應鏈碳管理", s:"可提高範疇三減碳目標在「目標與揭露」中的權重"},
+  {re:/強迫勞動|forced labou?r|童工|child labou?r|人口販運/i, t:"強迫勞動與童工", s:"可針對高風險商品（棉花、漁獲、礦產）另設盡職調查指標"},
+  {re:/採購行為|purchasing practice|價格|交期|急單|lead time/i, t:"買方採購行為", s:"可把「下單與議價方式是否造成供應商壓力」明確列入「治理與一致」"},
+  {re:/CSDDD|盡職調查指令|due diligence directive|法規|regulation|法案/i, t:"法規要求", s:"可加入對歐盟 CSDDD 等盡職調查法規的準備程度"}
+];
+const INDUS=[["半導體|晶圓|晶片|semiconductor|wafer",0],["筆電|電腦|電子|品牌|PC|laptop|electronics",1],["零售|便利商店|超商|食品|通路|retail|food",2],["紡織|成衣|服飾|棉|textile|apparel|garment",3],["鋼|鐵礦|礦|煤|steel|mining|ore",4]];
+function sentList(t){ return t.replace(/\r/g,"").split(/(?<=[。！？!?；;])\s*|\n+/).map(x=>x.trim()).filter(x=>x.length>12 && x.length<260); }
+function bigr(x){ const s0=x.replace(/\s+/g,"").toLowerCase(), set=new Set(); for(let i=0;i<s0.length-1;i++) set.add(s0.slice(i,i+2)); return set; }
+function localAdvice(text, title, ask){
+  const sents=sentList(text);
+  const dimHits=DIMS.map(d=>{ const res=d.ind.map(indRegex); return sents.filter(x=>res.some(r=>r.test(x))).length; });
+  const total=dimHits.reduce((a,b)=>a+b,0);
+  const allRe=DIMS.flatMap(d=>d.ind.map(indRegex));
+  const scored=sents.map((x,i)=>({x,i,n:allRe.filter(r=>r.test(x)).length})).sort((a,b)=>b.n-a.n);
+  const top=scored.slice(0,2).filter(o=>o.n>0).sort((a,b)=>a.i-b.i).map(o=>o.x);
+  const order=DIMS.map((d,k)=>({k,n:dimHits[k]})).sort((a,b)=>b.n-a.n);
+  const covered=order.filter(o=>o.n>0).map(o=>SHORT[o.k]);
+  const summary = total===0
+    ? `這份資料約 ${text.length.toLocaleString()} 字，比對不到和五個面向相關的用語，可能與供應鏈管理關聯不大，或使用了不同的說法。`
+    : `這份資料約 ${text.length.toLocaleString()} 字，主要談到${covered.slice(0,3).join("、")}${covered.length>3?"等":""}面向（共 ${total} 句相關）。${top.length?"最具代表性的段落是：「"+top[0].slice(0,90).replace(/[。；;]$/,"")+(top[0].length>90?"…":"")+"」。":""}`;
+  let answer="";
+  if(ask){ const qb=bigr(ask); const best=sents.map(x=>{ const b=bigr(x); let c=0; qb.forEach(g=>{ if(b.has(g)) c++; }); return {x,c}; }).sort((a,b)=>b.c-a.c).filter(o=>o.c>1).slice(0,2);
+    answer = best.length ? "資料中與你的問題最相關的段落：「"+best.map(o=>o.x.slice(0,110).replace(/[。；;]$/,"")).join("」「")+"」，建議從這裡延伸思考。" : "資料中找不到與這個問題直接相關的段落，可能需要換一份資料，或把問題改得更具體。"; }
+  // relevance gate: is this material about sustainability / supply chains at all?
+  const SUSRE=/永續|ESG|供應鏈|供應商|採購|勞工|勞動|人權|環境|碳|排放|社會責任|CSR|SDGs?|淨零|盡職調查|稽核|sustainab|supply chain|supplier|human rights|labou?r|emission|climate/gi;
+  const susHits=(text.match(SUSRE)||[]).length, density=susHits/Math.max(1,text.length/1000);
+  if(total<2 && (susHits<4 || density<1.2)){
+    return {irrelevant:true, local:true,
+      summary:`這份資料與永續發展、供應鏈管理無關。全文約 ${text.length.toLocaleString()} 字，只有 ${susHits} 處出現相關用語，也比對不到五個評估面向的內容，因此無法用來補充本平台的分析。`,
+      answer: ask ? "因為資料與永續發展無關，無法回答這個問題。" : "",
+      relevance:[], framework:["這份資料不適合用來調整評分架構。"],
+      next:["請改上傳與永續或供應鏈相關的資料，例如企業永續報告書的供應鏈章節、期刊論文、產業報告或新聞。","可以搜尋關鍵字：「永續供應鏈」「供應商行為準則」「人權盡職調查」「Scope 3」。"],
+      caution:"這是依關鍵字比對自動判斷的結果，沒有經過 AI 判讀。"};
+  }
+  const themes=THEMES.filter(th=>(text.match(new RegExp(th.re.source,"gi"))||[]).length>=2);
+  const relevance=PRESETS.map((p,i)=>{ const low=p.scores.indexOf(Math.min(...p.scores));
+    const ind=INDUS.find(x=>x[1]===i), indHit = new RegExp(ind[0],"i").test(text) || text.includes(p.company);
+    if(dimHits[low]>0) return {company:p.company, point:`資料談到「${DIMS[low].name}」，這正是${p.company}分數最低的面向（${p.scores[low]} 分），可以用來檢驗「${p.gaps[0]}」這個缺口。`};
+    if(indHit) return {company:p.company, point:`資料提到與${p.industry}相關的內容，可以和${p.company}的作法對照。`};
+    return null; }).filter(Boolean);
+  const framework=[];
+  if(order[0].n>0) framework.push(`資料最常討論「${DIMS[order[0].k].name}」，可以考慮把這個面向拆得更細，或提高它的權重。`);
+  themes.slice(0,3).forEach(th=>framework.push(th.s+"。"));
+  const missing=order.filter(o=>o.n===0).map(o=>DIMS[o.k].name);
+  if(missing.length && total>0) framework.push(`資料沒有涉及「${missing.join("」「")}」，這部分仍以原本的課程架構為準。`);
+  const next=[];
+  themes.slice(0,2).forEach(th=>next.push(`查證五家公司在「${th.t}」上的公開揭露，看看誰做得最完整。`));
+  if(relevance.length) next.push(`回到${relevance[0].company}的永續報告書，確認資料中的觀點是否有對應作法。`);
+  next.push("找一篇近三年的實證研究或產業報告，確認這份資料的結論是否仍然成立。");
+  return {summary, answer, relevance, framework: framework.length?framework:["資料內容和現有評分架構重疊不多，建議先確認它是否屬於供應鏈管理主題。"], next, caution:"這是依關鍵字與句子比對自動整理的建議，沒有經過 AI 判讀，僅供參考。", local:true};
+}
+function renderAdvice(r, title){
+  const ul = arr=>Array.isArray(arr)&&arr.length?`<ul>${arr.map(x=>`<li>${esc(String(x))}</li>`).join("")}</ul>`:'<p class="hint" style="margin:0">無</p>';
+  const rel = Array.isArray(r.relevance)&&r.relevance.length ? `<ul>${r.relevance.map(x=>`<li><b>${esc(String(x.company||""))}</b>：${esc(String(x.point||""))}</li>`).join("")}</ul>` : '<p class="hint" style="margin:0">無</p>';
+  $("advOut").innerHTML = `<div class="advout">
+    <div><span class="badge">${r.local?"自動比對建議・未使用 AI":"AI 建議・僅供參考"}</span><h3 style="margin:6px 0 0;font-size:20px">${esc(title||"未命名資料")}</h3></div>
+    ${(r.irrelevant||r.relevant===false)?`<div class="card2 offtopic"><h4>⚠ 與永續發展無關</h4><p style="margin:0">這份資料的內容和永續發展、供應鏈管理沒有關係，以下不提供評分相關建議。</p></div>`:""}
+    <div class="card2"><h4>資料重點</h4><p style="margin:0">${esc(String(r.summary||""))}</p></div>
+    ${r.answer?`<div class="card2"><h4>回答你的問題</h4><p style="margin:0">${esc(String(r.answer))}</p></div>`:""}
+    ${(r.irrelevant||r.relevant===false)?"":`<div class="card2"><h4>和五家公司分析的關聯</h4>${rel}</div>`}
+    <div class="card2"><h4>評分架構可以怎麼調整</h4>${ul(r.framework)}</div>
+    <div class="card2"><h4>建議延伸的方向</h4>${ul(r.next)}</div>
+    ${r.caution?`<p class="hint" style="margin:0">${esc(String(r.caution))}</p>`:""}
+  </div>`;
+}
+async function runAdvice(){
+  const text=$("advText").value.trim(), title=$("advTitle").value.trim(), ask=$("advAsk").value.trim();
+  if(text.length<30){ advStatus("請先上傳檔案或貼上至少一段內容。"); return; }
+  if(!sampleFn){ renderAdvice(localAdvice(text,title,ask), title); advStatus("已產生建議。"); return; }
+  $("advRun").disabled=true; advStatus("AI 閱讀中，約需一分鐘…");
+  const fw = DIMS.map((d,i)=>`${i+1}. ${d.name}（${d.src}）`).join("\n");
+  const cos = PRESETS.map(p=>`- ${p.company}（${p.industry}）整體 ${p.score} 分，五面向 ${p.scores.join("/")}；${p.summary} 缺口：${p.gaps.join("、")}`).join("\n");
+  const prompt = `你是永續供應鏈管理的研究助理。一個評比台灣上市櫃公司供應鏈管理的網站，請你閱讀使用者提供的資料並給建議。
+
+網站的評分架構（依 UN Global Compact 與 BSR《供應鏈可持續性實用指南》、SA8000、ISO 26000）：
+${fw}
+
+網站目前的五家公司分析：
+${cos}
+
+使用者提供的資料：「${title||"未命名"}」
+"""
+${text.slice(0,40000)}
+"""
+${ask?`使用者的問題：${ask}`:"使用者沒有提問。"}
+
+請只依提供的資料與上面的分析回答，資料沒寫的不要推測。如果資料與永續發展或供應鏈管理無關，relevant 填 false，summary 第一句明確寫「這份資料與永續發展無關」，relevance 與 framework 留空陣列，next 建議應該改找哪類資料。用繁體中文，語氣平實具體，不用誇飾語。
+只回傳 JSON：
+{"relevant":true,"summary":"三到四句說明資料重點","answer":"回答使用者的問題，沒提問則留空字串","relevance":[{"company":"公司名","point":"這份資料對這家公司分析的補充或挑戰"}],"framework":["評分架構或權重可以怎麼調整，每點一句"],"next":["值得延伸查證或研究的方向"],"caution":"一句說明這些建議的限制"}`;
+  try{
+    const r = await sampleFn.json(prompt,{modelTier:"default"});
+    if(!r || typeof r!=="object") throw {message:"回傳格式不完整"};
+    renderAdvice(r, title); advStatus("完成。");
+  }catch(e){
+    if(e&&e.code==="not_granted") advStatus("未取得使用 Claude 的同意。");
+    else if(e&&e.code==="rate_limited") advStatus("使用次數暫時達上限，請稍後再試。");
+    else advStatus("AI 建議產生失敗："+((e&&e.message)||"未知錯誤"));
+  }finally{ $("advRun").disabled=false; }
+}
+$("advRun").addEventListener("click", runAdvice);
+
+/* ---------- Scroll reveal (content stays visible without it) ---------- */
+let revealIO=null, playIO=null;
+const reduced = ()=>matchMedia("(prefers-reduced-motion: reduce)").matches;
+function reveal(root){
+  if(!("IntersectionObserver" in window) || reduced()) return;
+  if(!revealIO) revealIO=new IntersectionObserver(es=>es.forEach(e=>{
+    const el=e.target, first=el.dataset.first==="1"; delete el.dataset.first;
+    if(e.isIntersecting){
+      el.classList.remove("pre");
+      // content already on screen when a company is switched: the panel's own fade covers it, so skip a second animation
+      if(first && el.closest("#dive")) return;
+      el.classList.remove("in"); void el.offsetWidth; el.classList.add("in");
+    } else {
+      el.classList.remove("in"); el.classList.add("pre");   // hidden while off-screen, fades in again on return
+    }
+  }),{threshold:0, rootMargin:"0px 0px -8% 0px"});
+  const vh=innerHeight;
+  const add=(sel,cls,step)=>(root||document).querySelectorAll(sel).forEach((el,i)=>{ if(el.dataset.rv) return; el.dataset.rv=1; el.dataset.first="1"; el.classList.add(cls);
+    if(step) el.style.setProperty("--d",(i%6)*step*1.8+"s");
+    if(el.getBoundingClientRect().top>vh) el.classList.add("pre");
+    revealIO.observe(el); });
+  add("section.block .eyebrow","rvl");
+  add("section.block h2","rvl");
+  add("section.block .lead","rv");
+  add(".heat, .tool > .panel, .board > *, #advOut, .cbox","rv",.08);
+  add(".bigq .qq","rvr",.1);
+  add(".vig","rvr");
+  add(".dimrow","rv",.05);
+  add(".fgrid .flip","rv",.07);
+  add(".subhead","rvl");
+  add(".q","rvr",.08);
+}
+function replayBlocks(){
+  const targets=[document.querySelector(".hero"), $("cards")];
+  targets.forEach(t=>t && t.classList.add("play"));
+  if(!("IntersectionObserver" in window) || reduced()) return;
+  playIO=new IntersectionObserver(es=>es.forEach(e=>{
+    if(e.isIntersecting){ if(!e.target.classList.contains("play")){ void e.target.offsetWidth; e.target.classList.add("play"); } }
+    else e.target.classList.remove("play");
+  }),{threshold:.08});
+  targets.forEach(t=>t && playIO.observe(t));
+}
+
+/* ---------- Start ---------- */
+renderScene(); renderDimCards(); renderStdCards(); renderVignettes(); advPlaceholder(); renderHero(); renderCards(); renderBigQ(); fillTopics(); showPreset(0,false); renderCompare(); renderMsgs(); initShared(); reveal(); replayBlocks();
+</script>
+</body>
+</html>
