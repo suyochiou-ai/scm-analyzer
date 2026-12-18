@@ -286,6 +286,12 @@ section.block > .wrap > h2{font-size:27px;margin:2px 0 4px;font-family:var(--acc
 .board{display:grid;grid-template-columns:minmax(280px,380px) 1fr;gap:18px;align-items:start}
 @media (max-width:860px){.board{grid-template-columns:1fr}}
 .msgs{display:flex;flex-direction:column;gap:10px}
+#msgs,#coMsgs{max-height:560px;overflow-y:auto;overscroll-behavior:contain;padding-right:6px;scrollbar-width:thin;scrollbar-color:var(--brass) transparent}
+#coMsgs{max-height:380px}
+#msgs::-webkit-scrollbar,#coMsgs::-webkit-scrollbar{width:6px}
+#msgs::-webkit-scrollbar-thumb,#coMsgs::-webkit-scrollbar-thumb{background:var(--brass);border-radius:6px}
+.msgwrap{position:relative}
+.msgwrap.more::after{content:"往下捲動看更多留言 ↓";position:absolute;left:0;right:6px;bottom:0;padding:26px 0 8px;text-align:center;font-size:12.5px;color:var(--accent);background:linear-gradient(transparent,var(--bg) 70%);pointer-events:none;border-radius:0 0 12px 12px}
 .msg{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
 .msg .meta{font-size:12px;color:var(--muted);display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .msg .meta b{color:var(--ink)}
@@ -303,6 +309,10 @@ section.block > .wrap > h2{font-size:27px;margin:2px 0 4px;font-family:var(--acc
 .msg .replies:empty{display:none}
 .msg.reply{background:var(--paper);padding:9px 12px}
 .rform{display:grid;gap:6px}
+.msg .mention{color:var(--accent);font-weight:700}
+.rform .rto{font-size:12.5px;color:var(--muted)}
+.rform .rto b{color:var(--accent)}
+
 .rform input,.rform textarea{width:100%;box-sizing:border-box}
 
 .empty{border:2px dashed var(--line);border-radius:12px;padding:20px;text-align:center;color:var(--muted)}
@@ -506,7 +516,7 @@ html{scroll-behavior:smooth}
       </form>
       <div>
         <div class="row" style="justify-content:space-between;margin-bottom:8px"><h3 style="margin:0;font-size:17px">大家的留言</h3><span class="hint" id="msgCount" style="margin:0"></span></div>
-        <div class="msgs" id="msgs"><div class="empty">留言載入中…</div></div>
+        <div class="msgwrap"><div class="msgs" id="msgs"><div class="empty">留言載入中…</div></div></div>
       </div>
     </div>
   </div>
@@ -1185,7 +1195,7 @@ function drawPreset(i, scroll){
         <div class="cgrid"><input type="text" id="cNick" maxlength="20" placeholder="怎麼稱呼你" aria-label="怎麼稱呼你"><textarea id="cMsg" rows="3" maxlength="600" placeholder="寫下你的想法" aria-label="你的想法"></textarea></div>
         <div class="row" style="margin-top:8px"><button type="submit" id="cSend">送出留言</button><button type="button" class="ghost" id="cCopy">複製留言</button><span class="status" id="cStatus" role="status"></span></div>
       </form>
-      <div class="msgs" id="coMsgs" style="margin-top:12px"></div>
+      <div class="msgwrap" style="margin-top:12px"><div class="msgs" id="coMsgs"></div></div>
     </div>
   </div>
   <aside class="side">
@@ -1300,19 +1310,20 @@ async function postMsg(nick, topic, text, parent){
 function toggleLike(id){ const p=view.byId[id]; if(!p) return; sendEvent({nick:myNick()||"匿名", topic:p.liked?"#unlike":"#like", text:id, extra:DEV}); }
 function delPost(id){ const tok=mine()[id]; if(!tok) return; sendEvent({nick:myNick()||"匿名", topic:"#del", text:id, extra:tok}); }
 /* ---- rendering ---- */
-let openReply=new Set();
+let openReply=new Set(), replyTo={};
 function msgHTML(p, showTopic, isReply){
   const own=!!mine()[p.id];
   const tags=[ showTopic&&p.topic?`<span class="badge">${esc(p.topic)}</span>`:"", own?`<span class="badge me">我的留言</span>`:"", p.pend&&gfOK?`<span class="badge">傳送中</span>`:"", p.local?`<span class="badge">存在這台裝置</span>`:"" ].join("");
   const acts=`<div class="mact">
     <button type="button" class="like${p.liked?" on":""}" data-like="${esc(p.id)}" aria-pressed="${p.liked}"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/></svg>讚${p.likes?`<b>${p.likes}</b>`:""}</button>
-    ${isReply?"":`<button type="button" data-reply="${esc(p.id)}">回覆${p.replies.length?`<b>${p.replies.length}</b>`:""}</button>`}
+    ${isReply?`<button type="button" data-reply="${esc(p.parent)}" data-to="${esc(p.nick)}">回覆</button>`:`<button type="button" data-reply="${esc(p.id)}">回覆${p.replies.length?`<b>${p.replies.length}</b>`:""}</button>`}
     ${own?`<button type="button" class="del" data-del="${esc(p.id)}">刪除</button>`:""}
   </div>`;
   const reps = isReply?"":`<div class="replies">${p.replies.map(r=>msgHTML(r,false,true)).join("")}
-    ${openReply.has(p.id)?`<form class="rform" data-rform="${esc(p.id)}"><input type="text" maxlength="20" placeholder="怎麼稱呼你" value="${esc(myNick())}" aria-label="怎麼稱呼你"><textarea rows="2" maxlength="600" placeholder="回覆 ${esc(p.nick)}…" aria-label="回覆內容"></textarea><div class="row"><button type="submit">送出回覆</button><button type="button" class="ghost" data-reply="${esc(p.id)}">取消</button></div></form>`:""}</div>`;
-  return `<div class="msg${isReply?" reply":""}" data-mid="${esc(p.id)}"><div class="meta"><b>${esc(p.nick)}</b>${tags}<span>${esc(fmtTime(p.at))}</span></div><p>${esc(p.text)}</p>${acts}${reps}</div>`;
+    ${openReply.has(p.id)?`<form class="rform" data-rform="${esc(p.id)}">${replyTo[p.id]?`<div class="rto">正在回覆 <b>@${esc(replyTo[p.id])}</b></div>`:""}<input type="text" maxlength="20" placeholder="怎麼稱呼你" value="${esc(myNick())}" aria-label="怎麼稱呼你"><textarea rows="2" maxlength="600" placeholder="回覆 ${esc(replyTo[p.id]||p.nick)}…" aria-label="回覆內容"></textarea><div class="row"><button type="submit">送出回覆</button><button type="button" class="ghost" data-reply="${esc(p.id)}">取消</button></div></form>`:""}</div>`;
+  return `<div class="msg${isReply?" reply":""}" data-mid="${esc(p.id)}"><div class="meta"><b>${esc(p.nick)}</b>${tags}<span>${esc(fmtTime(p.at))}</span></div><p>${mentionHTML(p.text)}</p>${acts}${reps}</div>`;
 }
+function mentionHTML(t){ const m=/^@(\S{1,20})\s/.exec(t||""); return m?`<span class="mention">@${esc(m[1])}</span> ${esc(t.slice(m[0].length))}`:esc(t); }
 function fmtTime(ts){ try{ if(!ts||ts<1e11) return ""; return new Date(ts).toLocaleString("zh-TW",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"}); }catch(e){ return ""; } }
 function keepDrafts(fn){
   const d={}; document.querySelectorAll("form.rform").forEach(f=>{ d[f.dataset.rform]=[f.querySelector("input").value,f.querySelector("textarea").value, f.contains(document.activeElement)]; });
@@ -1324,6 +1335,7 @@ function renderCoMsgs(){
   const co=PRESETS[activeIdx].company;
   const list=view.posts.filter(m=>m.topic===co).sort((a,b)=>b.at-a.at);
   box.innerHTML = list.length ? list.map(p=>msgHTML(p,false)).join("") : `<p class="hint" style="margin:0">目前還沒有人針對這家公司留言，歡迎留下第一則。</p>`;
+  requestAnimationFrame(()=>moreHint("coMsgs"));
 }
 const STARTERS=[
   {t:"對某個分數有意見",d:"覺得哪家公司的哪個面向給太高或太低？說說你的理由。",topic:"整體分析",text:"我覺得＿＿＿的「＿＿＿」這個面向分數偏（高／低），因為"},
@@ -1339,6 +1351,8 @@ function boardEmpty(){
   </div>`;
 }
 document.addEventListener("click",e=>{ const b=e.target.closest(".starter"); if(!b) return; const st=STARTERS[+b.dataset.st]; fillTopics(st.topic); $("msg").value=st.text; $("msg").focus(); const L=$("msg").value.length; try{ $("msg").setSelectionRange(L,L); }catch(_){} });
+function moreHint(id){ const b=$(id); if(!b||!b.parentElement) return; b.parentElement.classList.toggle("more", b.scrollHeight-b.scrollTop-b.clientHeight>24); }
+document.addEventListener("scroll",e=>{ const t=e.target; if(t && (t.id==="msgs"||t.id==="coMsgs")) moreHint(t.id); },true);
 function renderMsgs(){
   buildView();
   keepDrafts(()=>{
@@ -1347,6 +1361,7 @@ function renderMsgs(){
     $("msgCount").textContent = all.length? `${all.length} 則`:"";
     box.innerHTML = all.length ? all.map(p=>msgHTML(p,true)).join("") : boardEmpty();
   });
+  ["msgs","coMsgs"].forEach(moreHint);
 }
 function fillTopics(sel){
   const opts=["整體分析", ...BIGQ.map(b=>b.t), ...PRESETS.map(p=>p.company)];
@@ -1365,15 +1380,16 @@ async function initShared(){
 }
 document.addEventListener("click", e=>{
   const lk=e.target.closest("[data-like]"); if(lk){ toggleLike(lk.dataset.like); return; }
-  const rp=e.target.closest("[data-reply]"); if(rp){ const id=rp.dataset.reply; openReply.has(id)?openReply.delete(id):openReply.add(id); renderMsgs(); if(openReply.has(id)){ const f=document.querySelector(`form.rform[data-rform="${CSS.escape(id)}"] textarea`); if(f) f.focus(); } return; }
+  const rp=e.target.closest("[data-reply]"); if(rp){ const id=rp.dataset.reply, to=rp.dataset.to||"";
+    if(to){ replyTo[id]=to; openReply.add(id); } else if(openReply.has(id) && rp.classList.contains("ghost")){ openReply.delete(id); delete replyTo[id]; } else if(openReply.has(id) && !replyTo[id]){ openReply.delete(id); } else { delete replyTo[id]; openReply.add(id); } renderMsgs(); if(openReply.has(id)){ const f=document.querySelector(`form.rform[data-rform="${CSS.escape(id)}"] textarea`); if(f) f.focus(); } return; }
   const dl=e.target.closest("[data-del]"); if(dl){ if(dl.dataset.sure!=="1"){ dl.dataset.sure="1"; dl.textContent="確定刪除？"; dl.classList.add("sure"); setTimeout(()=>{ if(dl.isConnected){ dl.dataset.sure=""; dl.textContent="刪除"; dl.classList.remove("sure"); } },4000); return; } delPost(dl.dataset.del); return; }
 });
 document.addEventListener("submit", async e=>{
   const f=e.target.closest("form.rform"); if(!f) return; e.preventDefault();
   const id=f.dataset.rform, nick=f.querySelector("input").value, text=f.querySelector("textarea").value.trim(); if(!text) return;
   f.querySelector("button[type=submit]").disabled=true;
-  openReply.delete(id); f.querySelector("textarea").value="";
-  await postMsg(nick, "", text, id);
+  const to=replyTo[id]; openReply.delete(id); delete replyTo[id]; f.querySelector("textarea").value="";
+  await postMsg(nick, "", (to?`@${to.replace(/\s+/g,"")} `:"")+text, id);
 });
 async function sendMsg(e){
   e.preventDefault();
